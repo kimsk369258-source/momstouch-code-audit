@@ -620,7 +620,7 @@
     <!-- 비프 판매현황 추출 -->
     <div class="card">
       <h2>비프 판매현황 추출 (가맹점 기준)</h2>
-      <div class="card-sub">피자 판매현황과 같은 방식입니다. <strong>취급점</strong>은 매장운영현황 F열 "BEEF 여부(런칭일)"가 있고 런칭일이 지난 매장, 구분은 가맹그룹(<strong>가맹1·2그룹 → 가맹점</strong>, <strong>직영사업그룹 → 직영팀</strong>)입니다. 비프 수량은 분류 "비프"(판매수량 × 보정값)이고 세부구분1(미트패티·비프패티 등)별로 나눠 보여줍니다. P.mix는 <strong>비프매출(매출분류 "비프") ÷ 취급점 총매출</strong>(부가세 제외)입니다. 비프 매출이 저장되지 않은 날은 처음 조회할 때 저장된 합본에서 만들어 두므로 시간이 걸릴 수 있습니다.</div>
+      <div class="card-sub">피자 판매현황과 같은 방식입니다. <strong>취급점</strong>은 매장운영현황 F열 "BEEF 여부(런칭일)"가 있고 런칭일이 지난 매장, 구분은 가맹그룹(<strong>가맹1·2그룹 → 가맹점</strong>, <strong>직영사업그룹 → 직영팀</strong>)입니다. 비프 수량은 분류 "비프"(판매수량 × 보정값)이고 세부구분1(미트패티·비프패티 등)별로 나눠 보여줍니다. P.mix는 <strong>비프매출(매출분류 "비프") ÷ 취급점 총매출</strong>(부가세 제외)입니다. "비프+피자"처럼 묶인 매출분류 상품(커플비프피자세트 등)은 비프·피자 매출에 모두 금액 전체를 반영합니다. 비프 매출이 저장되지 않은 날은 처음 조회할 때 저장된 합본에서 만들어 두므로 시간이 걸릴 수 있습니다.</div>
       <div class="toolbar" style="gap:8px; flex-wrap:wrap; margin-top:8px;">
         <label style="font-size:13px;">기간 <input type="date" id="bfStart" class="search-input" style="flex:none;"> ~ <input type="date" id="bfEnd" class="search-input" style="flex:none;"></label>
         <label style="font-size:12px; display:flex; align-items:center; gap:4px;" title="체크하면 취급점 매장만, 해제하면 현황에 없거나 런칭일 전인데 비프를 판 매장도 엑셀 일자별 raw 아래에 붙입니다"><input type="checkbox" id="bfActive" autocomplete="off"> 가맹점현황 매장만</label>
@@ -2107,7 +2107,18 @@ const dsFin = o => ({ rev: Math.round(o.rev), stores: o.stores.size, bySales: ds
 // 직영 집합이 있으면 v2(합계 + direct 분리분), 없으면 v1(합계만). 트렌드 브리핑은 합계 − direct로 가맹점 기준 값을 만든다.
 function dsDone(date, T, Dd, pzRev) { const o = Dd ? { v: 2, date, ...dsFin(T), direct: dsFin(Dd) } : { v: 1, date, ...dsFin(T) }; if (pzRev) Object.defineProperty(o, 'pzRev', { value: pzRev, enumerable: false }); return o; }
 // 매장별 [총매출, 피자매출(매출분류 "피자")] — ⑤ 피자 판매현황의 P.mix(= 피자매출 ÷ 총매출)용. 금액은 부가세 포함 그대로, 계산할 때 ÷1.1.
-function pzRevAdd(m, store, rev, sc) { if (!store || !rev) return; const a = m[store] || (m[store] = [0, 0, 0, 0]); a[0] += rev; if (sc === '피자') a[1] += rev; else if (sc === '조각피자') a[2] += rev; else if (sc === '비프') a[3] += rev; }
+// 매출분류가 "비프+피자"처럼 "+"로 묶인 상품(예: 커플비프피자세트)은 총매출은 한 번만, 각 분류 매출에는 금액 전체를 모두 반영한다.
+function pzRevAdd(m, store, rev, sc) {
+  if (!store || !rev) return; const a = m[store] || (m[store] = [0, 0, 0, 0]); a[0] += rev;
+  const parts = String(sc || '').split('+').map(x => x.trim());
+  if (parts.includes('피자')) a[1] += rev; if (parts.includes('조각피자')) a[2] += rev; if (parts.includes('비프')) a[3] += rev;
+}
+// 현재 기준표에서 이 상품의 매출분류가 "+"로 묶여 있으면 그 값을 쓴다(예전에 저장된 합본의 매출분류가 낡았어도 맞게 집계)
+function comboSalesCat(productCode, sideCode, gubun, current) {
+  const pc = String(productCode ?? '').trim(); if (!pc) return current;
+  const o = masterProductCodeOverrides[pc + '|' + (sideCode ? String(sideCode).trim() : (gubun ? '@' + String(gubun).trim() : ''))];
+  return o && /\+/.test(o.salesCat || '') ? o.salesCat : current;
+}
 function buildDaySum(date, items, catEntries, consEntries, directSet) {
   const dset = directSet && directSet.size ? directSet : null, T = dsMk(), Dd = dset ? dsMk() : null, PZ = {};
   const each = (code, f) => { f(T); if (Dd && dset.has(code)) f(Dd); };
@@ -2120,7 +2131,7 @@ async function saveDaySum(sum) {
   const ok = await storageSet('daysum_' + sum.date, JSON.stringify(sum));
   if (ok) daySumCache[sum.date] = sum;
   if (ok && sum.pzRev) { // 매장별 매출 문서(피자 판매현황용) — 실패해도 일 요약 저장은 유지
-    try { const rows = Object.entries(sum.pzRev).map(([c, a]) => [c, Math.round(a[0]), Math.round(a[1]), Math.round(a[2]), Math.round(a[3] || 0)]); pzRevCache[sum.date] = Object.fromEntries(rows.map(([c, t, p, k, b]) => [c, [t, p, k, b]])); pzRevVer[sum.date] = 3; await storageSet('pzrev_' + sum.date, JSON.stringify({ v: 3, date: sum.date, rows })); } catch (e) { console.warn('pzrev save failed', sum.date, e); }
+    try { const rows = Object.entries(sum.pzRev).map(([c, a]) => [c, Math.round(a[0]), Math.round(a[1]), Math.round(a[2]), Math.round(a[3] || 0)]); pzRevCache[sum.date] = Object.fromEntries(rows.map(([c, t, p, k, b]) => [c, [t, p, k, b]])); pzRevVer[sum.date] = 4; await storageSet('pzrev_' + sum.date, JSON.stringify({ v: 4, date: sum.date, rows })); } catch (e) { console.warn('pzrev save failed', sum.date, e); }
   }
   return ok;
 }
@@ -2151,7 +2162,7 @@ async function daySumFromStoredExport(date, directSet) {
     const revenue = cols.realSales3 >= 0 ? toNum(r[cols.realSales3]) : (cols.totalSales >= 0 ? toNum(r[cols.totalSales]) : 0);
     const sc = (scIdx >= 0 ? String(r[scIdx] ?? '').trim() : '') || '(없음)';
     each(o => { o.rev += revenue; o.bySales[sc] = (o.bySales[sc] || 0) + revenue; });
-    pzRevAdd(PZ, store, revenue, sc);
+    pzRevAdd(PZ, store, revenue, comboSalesCat(cols.productCode >= 0 ? normCode(r[cols.productCode]) : '', cols.sideProductCode >= 0 ? normCode(r[cols.sideProductCode]) : '', cols.gubun >= 0 ? r[cols.gubun] : '', sc));
     const cat = String(r[catIdx] ?? '').trim(), qty = toNum(r[cols.qty]);
     if (!store || !cat || cat === '제외' || !qty) return;
     const factor = fIdx >= 0 ? r[fIdx] : '';
@@ -9319,9 +9330,9 @@ async function makePizzaTracking() {
     const siLog = await loadStoreInfoLog();
     await loadPzRev(have);
     // 매장별 매출 자료(pzrev)가 없는 날은 저장된 합본에서 바로 만든다(날짜당 합본 읽기 1회 + 쓰기 2회). 이미 있는 날은 건너뜀.
-    const need = have.filter(d => !pzRevCache[d]), failedRev = [];
+    const need = have.filter(d => !pzRevCache[d] || (pzRevVer[d] || 0) < 4), failedRev = [];
     if (need.length) {
-      if (need.length > 40 && !confirm(`매출 자료가 없는 ${need.length}일을 저장된 합본에서 만듭니다(시간이 걸립니다). 진행할까요?`)) throw new Error('매출 자료 만들기를 취소했습니다. 기간을 줄여서 다시 해보세요.');
+      if (need.length > 40 && !confirm(`매출 자료를 새 기준("비프+피자" 같은 묶음 매출분류 반영)으로 다시 만들어야 하는 날이 ${need.length}일입니다. 저장된 합본에서 만듭니다(시간이 걸립니다). 진행할까요?`)) throw new Error('매출 자료 만들기를 취소했습니다. 기간을 줄여서 다시 해보세요.');
       const dir = await ensureDirectCodes(); let n = 0;
       for (const d of need) {
         st.innerHTML = `<span class="pill pill-neutral">매출 자료 만드는 중 ${++n}/${need.length}</span><span>${d} · 저장된 합본에서 매장별 총매출·피자매출을 집계합니다</span>`;
@@ -9599,7 +9610,7 @@ async function makeBeefTracking() {
     if (!have.length) throw new Error('이 기간에 저장된 일별 대조가 없습니다.');
     const siLog = await loadStoreInfoLog();
     await loadPzRev(have);
-    const need = have.filter(d => (pzRevVer[d] || 0) < 3), failedRev = [];
+    const need = have.filter(d => (pzRevVer[d] || 0) < 4), failedRev = [];
     if (need.length) {
       if (need.length > 40 && !confirm(`비프 매출 자료가 없는 ${need.length}일을 저장된 합본에서 만듭니다(시간이 걸립니다). 진행할까요? (취소하면 P.mix 없이 수량만 계산합니다)`)) { /* 수량만 */ }
       else {
@@ -9611,7 +9622,7 @@ async function makeBeefTracking() {
         }
       }
     }
-    const revBy = {}; have.forEach(d => { if ((pzRevVer[d] || 0) >= 3) revBy[d] = pzRevCache[d]; });
+    const revBy = {}; have.forEach(d => { if ((pzRevVer[d] || 0) >= 4) revBy[d] = pzRevCache[d]; });
     const c = beefTrackCompute(have, byDate, info, siLog, revBy); c._IM = info.map; c.noRevDays = have.filter(d => !revBy[d]);
     beefLast = { c, start, end };
     let html = '';
