@@ -627,6 +627,12 @@
         <button class="btn btn-primary btn-sm" onclick="makeBeefTracking()">🔎 조회</button>
         <button class="btn btn-ghost btn-sm" onclick="downloadBeefTracking()">엑셀 다운로드</button>
       </div>
+      <details style="margin-top:6px;"><summary style="cursor:pointer; font-size:13px;">비프 오조작 매장 — 비프를 팔지 않는데 POS 키만 잘못 눌린 가맹점(불일치에서 뺍니다)</summary>
+        <div class="note">한 줄에 "E코드 매장명". 이 매장의 비프 판매는 취급점·불일치·별도 행에 올라가지 않습니다.</div>
+        <textarea id="bfMiskeyText" style="width:100%; height:70px; font-family:monospace; font-size:12px;">E07273 강남압구정점
+E09653 밀양중앙점</textarea>
+        <button class="btn btn-primary btn-sm" onclick="saveBeefMiskey()">저장</button> <span id="bfMiskeyStatus"></span>
+      </details>
       <div class="status-line" id="bfStatus" style="margin:8px 0;"></div>
     </div>
     <div id="bfWrap"></div>
@@ -900,6 +906,22 @@ function isMonthKey(k) { return /^\d{4}-\d{2}$/.test(String(k || '')); }
 function periodLabel(k) { return isMonthKey(k) ? `${k} (월합계)` : k; }
 function mergedFileName(k) { return `${isMonthKey(k) ? '월별' : '일별'}상품매출현황_매장별_${k}_분류합본.csv`; }
 
+// 폐점매장 현황: 헤더에 "매장코드"·"폐점일"이 있는 표 → {E코드: 'YYYY-MM-DD'} (같은 코드가 여러 번이면 가장 늦은 날짜)
+function parseClosureRows(rows) {
+  let hi = -1, cC = -1, cD = -1;
+  for (let i = 0; i < Math.min(rows.length, 10); i++) { const r = (rows[i] || []).map(v => String(v ?? '').replace(/\s/g, '')); cC = r.indexOf('매장코드'); cD = r.indexOf('폐점일'); if (cC >= 0 && cD >= 0) { hi = i; break; } }
+  const out = {}; if (hi < 0) return out;
+  for (let i = hi + 1; i < rows.length; i++) {
+    const code = String(rows[i][cC] ?? '').trim(), v = rows[i][cD];
+    if (!/^[A-Z]\d{4,}$/.test(code)) continue;
+    const d = v instanceof Date ? pzLaunchStr(v) : ((String(v ?? '').match(/(\d{4})-(\d{2})-(\d{2})/) || [])[0] || '');
+    if (d && (!out[code] || d > out[code])) out[code] = d;
+  }
+  return out;
+}
+let storeClosures = {}; // 코드 -> 폐점일(이 날짜 다음 날부터 영업하지 않음)
+const closedOn = (code, d) => !!storeClosures[code] && d > storeClosures[code];
+async function loadStoreClosures() { try { const raw = await storageGet('meta:storeClosures'); const o = raw ? JSON.parse(raw) : {}; if (o && typeof o === 'object') storeClosures = o; } catch (e) { /* 없음 */ } }
 function readWorkbook(file) {
   const isCsv = /\.csv$/i.test(file.name);
   return new Promise((resolve, reject) => {
@@ -924,6 +946,10 @@ function readWorkbook(file) {
             if (full.e.r > mr + 50 || full.e.c > mc + 5) ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: mr, c: mc } });
           } catch (e) { /* 범위 조정 실패 시 원래대로 */ }
           json = XLSX.utils.sheet_to_json(ws, { header:1, defval:'' });
+          try { // 매장운영현황의 "폐점매장 현황" 시트(매장코드·폐점일)가 있으면 함께 읽는다
+            const cn = wb.SheetNames.find(n => /폐점매장/.test(n) && !/구양식/.test(n));
+            if (cn) json.closures = parseClosureRows(XLSX.utils.sheet_to_json(wb.Sheets[cn], { header: 1, defval: '' }));
+          } catch (e) { /* 폐점 시트 해석 실패는 무시 */ }
         }
         resolve(json);
       } catch (err) { reject(err); }
@@ -4532,6 +4558,12 @@ setupDropZone('storeInfoDropZone', 'storeInfoFileInput', async (file) => {
     statusEl.innerHTML = `<span class="pill pill-neutral">파일 해석 중... (${fmtNum(json.length)}행)</span>`;
     await new Promise(r => setTimeout(r, 0));
     const { map, order } = buildStoreInfoMapFromRows(json);
+    let closeNote = '';
+    if (json.closures && Object.keys(json.closures).length) { // 폐점일은 누적 저장(이전에 올린 것 + 이번 것, 같은 코드는 늦은 날짜)
+      await loadStoreClosures(); let add = 0; Object.entries(json.closures).forEach(([c, d]) => { if (storeClosures[c] !== d && (!storeClosures[c] || d > storeClosures[c])) { storeClosures[c] = d; add++; } });
+      if (add) await storageSet('meta:storeClosures', JSON.stringify(storeClosures));
+      closeNote = ` · 폐점일 ${Object.keys(json.closures).length}건 읽음(새로 반영 ${add}건)`;
+    }
     statusEl.innerHTML = `<span class="pill pill-neutral">${fmtNum(order.length)}개 매장 저장 중...</span>`;
     const eff = document.getElementById('storeInfoEffective')?.value || formatDate(new Date()), ym = eff.slice(0, 7), who = (document.getElementById('storeInfoWho')?.value || '').trim();
     const mi = document.getElementById('storeInfoMonth'); if (mi) mi.value = ym;
@@ -4550,7 +4582,7 @@ setupDropZone('storeInfoDropZone', 'storeInfoFileInput', async (file) => {
     const newest = [storeInfoVers[storeInfoVers.length - 1].date, ...storeInfoMonths.map(x => x.ym + '-01')].sort().pop();
     const isNewest = eff >= newest;
     if (isNewest) await saveStoreInfoMap(map, order);
-    statusEl.innerHTML = `<span class="pill pill-ok">✓ 저장 완료</span><div class="note">적용일 ${eff} · ${fmtNum(order.length)}개 매장 버전으로 저장${isNewest ? ' · 현재 현황으로도 적용' : ' (과거 시점 — 현재 현황은 그대로)'}</div>`;
+    statusEl.innerHTML = `<span class="pill pill-ok">✓ 저장 완료</span><div class="note">적용일 ${eff} · ${fmtNum(order.length)}개 매장 버전으로 저장${closeNote}${isNewest ? ' · 현재 현황으로도 적용' : ' (과거 시점 — 현재 현황은 그대로)'}</div>`;
     // 4) 직전 버전과 비교해 변경 기록(적용일 = 이 버전의 적용일). 뒤에 이미 올린 버전이 있으면 그 버전과의 차이도 다시 계산
     const r = await rebuildVerLog(eff, file.name, who);
     if (!r.base) statusEl.innerHTML += '<div class="note">비교할 이전 현황이 없어 변경은 기록하지 않았습니다 — 이 버전이 기준이 되고, 다음 업로드부터 변경이 기록됩니다.</div>';
@@ -9027,6 +9059,7 @@ if (!isConfigured) {
       await loadOrdersIndex();
       await loadExcludedStores();
       await loadStoreTransitions();
+      await loadStoreClosures(); await loadBeefMiskey();
       loadProdLimits();
       await loadStoreInfoMap();
       loadStoreAliases();
@@ -9237,7 +9270,8 @@ function pizzaTrackCompute(dates, byDate, info, revBy, log) {
     PZ_SEGS.forEach(s => { day[s] = { handled: 0, open: 0, closed: 0, sold: 0, noSale: 0, qty: 0, single: 0, whole: 0, piece: 0, newly: 0, unregStores: 0, unregQty: 0, rev: 0, pzRev: 0, mom: 0 }; });
     stores.forEach(code => {
       const inf = IM[code], seg = pzSegOf(inf), r = day[seg], a = agg[code] || { tot: 0, pz: 0, sg: 0, pc: 0 };
-      const handled = !!inf.pizzaLaunch && inf.pizzaLaunch <= d;
+      const handled = !!inf.pizzaLaunch && inf.pizzaLaunch <= d && !closedOn(code, d);
+      if (closedOn(code, d)) return; // 폐점일 다음 날부터는 취급점·불일치 어디에도 넣지 않는다
       if (!handled) { if (a.pz > 0) { r.unregStores++; r.unregQty += a.pz; const m = out.misUnreg[code] || (out.misUnreg[code] = { code, name: inf.name, team: inf.team, seg, launch: inf.pizzaLaunch || '', days: 0, qty: 0 }); m.days++; m.qty += a.pz; out.extraRows.push({ date: d, code, pizzaCode: inf.pizza || '', name: inf.name || '', team: storeAttrAt(log, code, '팀', inf.team || '', d), ac: storeAttrAt(log, code, '담당 AC', inf.ac || '', d), launch: inf.pizzaLaunch || '', seg, kind: '런칭일 없음/이전', rev: a.rev || 0, pzRev: a.prev || 0, qty: a.pz, single: a.sg, piece: a.pc, pieceRev: a.krev || 0, only: pzIsOnly(code, inf) }); } return; }
       r.handled++; if (inf.pizzaLaunch === d) r.newly++;
       out.handledDays[code] = (out.handledDays[code] || 0) + 1; if (a.tot > 0) out.openDays[code] = (out.openDays[code] || 0) + 1;
@@ -9442,6 +9476,18 @@ function downloadPizzaTracking() {
 //   · 가맹점/직영팀 = 가맹그룹(직영사업그룹·직영팀 → 직영팀)
 //   · 비프 수량 = 분류 "비프"(판매수량 × 보정값). 세부구분1(미트패티·비프패티 등)별로 나눠 보여준다. 매출은 저장돼 있지 않아 수량 기준
 // ==========================================================================
+// 비프 오조작 매장: 비프를 팔지 않지만 POS 키를 잘못 눌러 비프 판매가 찍힌 가맹점 — 불일치·별도 행에 올리지 않는다
+let beefMiskey = new Set(['E07273', 'E09653']), beefMiskeyText = 'E07273 강남압구정점\nE09653 밀양중앙점';
+async function loadBeefMiskey() {
+  try { const raw = await storageGet('meta:beefMiskey'); if (raw != null && raw !== '') { beefMiskeyText = JSON.parse(raw).text || ''; beefMiskey = new Set(beefMiskeyText.split(/\r?\n/).map(l => (l.trim().match(/^[A-Za-z]\d{4,}/) || [''])[0].toUpperCase()).filter(Boolean)); } } catch (e) { /* 기본값 사용 */ }
+  const t = document.getElementById('bfMiskeyText'); if (t) t.value = beefMiskeyText;
+}
+async function saveBeefMiskey() {
+  const t = document.getElementById('bfMiskeyText'), el = document.getElementById('bfMiskeyStatus'); beefMiskeyText = t.value;
+  beefMiskey = new Set(beefMiskeyText.split(/\r?\n/).map(l => (l.trim().match(/^[A-Za-z]\d{4,}/) || [''])[0].toUpperCase()).filter(Boolean));
+  const ok = await storageSet('meta:beefMiskey', JSON.stringify({ text: beefMiskeyText }));
+  if (el) el.innerHTML = ok ? `<span class="pill pill-ok">✓ ${beefMiskey.size}곳 저장</span>` : '<span class="pill pill-bad">✗ 저장 실패</span>';
+}
 function beefTrackCompute(dates, byDate, info, log, revBy) {
   log = log || [];
   const IM = info.map || {}, alias = buildAliasMap(info);
@@ -9470,8 +9516,10 @@ function beefTrackCompute(dates, byDate, info, log, revBy) {
     stores.forEach(code => {
       const inf = IM[code], seg = pzSegOf(inf), r = day[seg], a = agg[code] || { tot: 0, bf: 0, subs: {}, rev: 0, brev: 0 };
       const team = storeAttrAt(log, code, '팀', inf.team || '', d), ac = storeAttrAt(log, code, '담당 AC', inf.ac || '', d);
+      if (closedOn(code, d)) return; // 폐점일 다음 날부터는 취급점·불일치 어디에도 넣지 않는다
       const handled = !!inf.beefLaunch && inf.beefLaunch <= d;
       if (!handled) {
+        if (beefMiskey.has(code)) return; // 비프를 팔지 않는데 POS 키만 잘못 눌린 매장
         if (a.bf > 0) { r.unregStores++; r.unregQty += a.bf; const m = out.unreg[code] || (out.unreg[code] = { code, name: inf.name, team: inf.team, seg, launch: inf.beefLaunch || '', days: 0, qty: 0 }); m.days++; m.qty += a.bf; out.extraRows.push({ date: d, code, pizzaCode: inf.pizza || '', name: inf.name || '', team, ac, launch: inf.beefLaunch || '', seg, kind: inf.beefLaunch ? '런칭일 이전' : '런칭일 없음', qty: a.bf, subs: a.subs }); }
         return;
       }
@@ -9729,7 +9777,7 @@ function downloadSssg() {
   XLSX.writeFile(wb, `SSSG_운영확인_${R.start}_${R.end}.xlsx`);
 }
 
-Object.assign(window, { makeBeefTracking, downloadBeefTracking, setSiLogMonth, renderStoreInfoMatrix, downloadStoreInfoSnap, runSssgCheck, downloadSssg, sssgFilter, deleteStoreInfoVer, downloadChanMerged, setChanHistMonth, renderChanHistory, saveStoreTransitions, extractPickChange, extractPickClear, extractPickSearch, extractFilterInit,
+Object.assign(window, { saveBeefMiskey, makeBeefTracking, downloadBeefTracking, setSiLogMonth, renderStoreInfoMatrix, downloadStoreInfoSnap, runSssgCheck, downloadSssg, sssgFilter, deleteStoreInfoVer, downloadChanMerged, setChanHistMonth, renderChanHistory, saveStoreTransitions, extractPickChange, extractPickClear, extractPickSearch, extractFilterInit,
   closureShowAll, makePizzaTracking, downloadPizzaTracking, renderStoreInfoLog, downloadStoreInfoLog,
   doLogin, doLogout,
   manualAddCode, toggleDay, toggleAddForm, addAnomalyToMaster, updateMasterName,
