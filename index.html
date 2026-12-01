@@ -367,6 +367,8 @@
       <div class="toolbar" style="gap:8px; margin-bottom:8px; flex-wrap:wrap;">
         <div id="chanHistMonths" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
         <button class="btn btn-ghost btn-sm" onclick="renderChanHistory(true)">🔄 새로고침</button>
+        <button class="btn btn-ghost btn-sm" onclick="downloadChanSaved(chanHistMonth)">📥 이 달 다운로드</button>
+        <button class="btn btn-ghost btn-sm" onclick="reclassChanDates(chanHistMonth)">♻ 이 달 재분류</button>
       </div>
       <div id="chanHistNote" class="note" style="margin-bottom:6px;"></div>
       <div class="table-wrap"><table id="chanHistTable"><thead></thead><tbody></tbody></table></div>
@@ -3897,6 +3899,7 @@ async function reclassifyAndRedownload(date, btnEl) {
     if (!ok) throw new Error('재분류된 대조 결과 저장에 실패했습니다.');
     await saveCatQtyForDate(date, Object.values(categoryQtyMap));
     await saveConsumptionLedger(date, consumptionMap);
+    try { await saveDaySum(buildDaySum(date, items, Object.values(categoryQtyMap), Object.values(consumptionMap), await ensureDirectCodes())); } catch (e) { console.warn('daysum save failed', date, e); } // 일 요약·매장별 매출(비프/피자 P.mix)도 새 분류로 갱신
 
     triggerDownload(blob, mergedFileName(date));
     await loadDailyIndex();
@@ -3963,7 +3966,8 @@ async function renderChanHistory(force) {
   if (!chanHistMonth || !months.includes(chanHistMonth)) chanHistMonth = months[0];
   mBox.innerHTML = months.map(m => `<button class="btn btn-sm ${m === chanHistMonth ? 'btn-primary' : 'btn-ghost'}" onclick="setChanHistMonth('${m}')">${m.slice(0, 4)}.${m.slice(5)} <span style="opacity:.7;">${dates.filter(d => d.startsWith(m)).length}</span></button>`).join('');
   const shown = dates.filter(d => d.startsWith(chanHistMonth)).sort().reverse();
-  tb.innerHTML = '<thead><tr><th>날짜</th><th>저장 채널</th><th class="num">매장 수</th><th class="num">행 수</th><th class="num">수량 합계</th><th>상태</th></tr></thead><tbody><tr><td colspan="6"><div class="empty">불러오는 중...</div></td></tr></tbody>';
+  tb.innerHTML = '<thead><tr><th>날짜</th><th>저장 채널</th><th class="num">매장 수</th><th class="num">행 수</th><th class="num">수량 합계</th><th>상태</th><th>원자료</th><th></th></tr></thead><tbody><tr><td colspan="8"><div class="empty">불러오는 중...</div></td></tr></tbody>';
+  const rawSet = await loadChannelRawDates();
   const need = shown.filter(d => force || !chanHistInfo[d]);
   for (let i = 0; i < need.length; i += 6) await Promise.all(need.slice(i, i + 6).map(async d => {
     try { const o = await loadChannelQty(d); chanHistInfo[d] = o ? { stores: new Set(o.rows.map(r => r[0])).size, rows: o.rows.length, qty: o.rows.reduce((a, r) => a + (Number(r[4]) || 0), 0), chs: new Set(o.rows.map(r => r[3])) } : { stores: 0, rows: 0, qty: 0, chs: new Set() }; } catch (e) { chanHistInfo[d] = { stores: 0, rows: 0, qty: 0, chs: new Set() }; }
@@ -3975,8 +3979,8 @@ async function renderChanHistory(force) {
   tb.querySelector('tbody').innerHTML = shown.map(d => {
     const x = chanHistInfo[d] || { stores: 0, rows: 0, qty: 0, chs: new Set() }, all = CH.every(c => x.chs.has(c));
     const chips = CH.map(c => `<span class="pill ${x.chs.has(c) ? 'pill-ok' : 'pill-neutral'}" style="margin-right:3px;">${c}</span>`).join('');
-    return `<tr><td><strong>${esc(d)}</strong></td><td>${chips}</td><td class="num">${fmtNum(x.stores)}</td><td class="num">${fmtNum(x.rows)}</td><td class="num">${fmtNum(Math.round(x.qty))}</td><td>${x.rows ? (all ? '<span class="pill pill-ok">완료</span>' : '<span class="pill pill-warn">채널 일부만</span>') : '<span class="pill pill-bad">자료 없음</span>'}</td></tr>`;
-  }).join('') || '<tr><td colspan="6"><div class="empty">이 달에 저장된 날짜가 없습니다.</div></td></tr>';
+    return `<tr><td><strong>${esc(d)}</strong></td><td>${chips}</td><td class="num">${fmtNum(x.stores)}</td><td class="num">${fmtNum(x.rows)}</td><td class="num">${fmtNum(Math.round(x.qty))}</td><td>${x.rows ? (all ? '<span class="pill pill-ok">완료</span>' : '<span class="pill pill-warn">채널 일부만</span>') : '<span class="pill pill-bad">자료 없음</span>'}</td><td>${rawSet.has(d) ? '<span class="pill pill-ok">저장</span>' : '<span class="pill pill-neutral">없음</span>'}</td><td style="white-space:nowrap;"><a href="#" onclick="downloadChanSaved('${d}'); return false;">다운로드</a> · <a href="#" onclick="reclassChanDates('${d}'); return false;">재분류</a></td></tr>`;
+  }).join('') || '<tr><td colspan="8"><div class="empty">이 달에 저장된 날짜가 없습니다.</div></td></tr>';
 }
 function setChanHistMonth(m) { chanHistMonth = m; renderChanHistory(); }
 function renderHistoryTab() {
@@ -6809,10 +6813,14 @@ function channelOfFile(name) {
 // 소계·합계 행(상품코드 없음)은 합본에서 빼서, 합본을 바로 피벗해도 매출이 중복되지 않게 한다.
 // 20만 행이 넘을 수 있어(엑셀 변환 한계) CSV로 내려받는다 — 엑셀에서 그대로 열린다.
 // 채널별 매장×분류 수량 — 처리한 날짜별로 메모리에 모아 두었다가 "저장"하면 서버에 날짜당 문서 1개로 보관
-let chanAggByDate = {};
+let chanAggByDate = {}, chanRawByDate = {}; // chanRawByDate: 상품 단위 원자료(나중에 새 기준표로 다시 분류하기 위해 함께 저장)
+function chanRawAdd(d, store, storeName, code, name, ch, q) {
+  if (!d || !store || !code || !q) return;
+  const m = chanRawByDate[d] = chanRawByDate[d] || {}, k = store + '\u0001' + code + '\u0001' + ch, o = m[k] || (m[k] = { store, storeName: storeName || '', code, name: name || '', ch, qty: 0 }); o.qty += q;
+}
 async function handleChannelFiles(files) {
   const st = document.getElementById('chanStatus');
-  chanAggByDate = {};
+  chanAggByDate = {}; chanRawByDate = {};
   if (!masterRowsForExport().length) { st.innerHTML = '<span class="pill pill-warn">기준표가 없습니다. ① 탭에서 먼저 올려주세요.</span>'; return; }
   const lookup = buildChannelLookup();
   let html = ''; let header1 = null, header2 = null, width = 0; const outRows = []; const missAll = new Map(); const dates = new Set();
@@ -6833,6 +6841,7 @@ async function handleChannelFiles(files) {
           const code = r[iG]; if (!code || !normCode(code)) return;
           if (isTestStore(r[iS], iN >= 0 ? r[iN] : '')) return;
           const mm = lookup(code, r[iH]); // 분류는 지금 기준표로 다시 찾는다
+          chanRawAdd(d, String(r[iS] ?? '').trim(), iN >= 0 ? String(r[iN] ?? '').trim() : '', normCode(code), String(r[iH] ?? '').trim(), c, toNum(r[iQ]));
           cnt[d + '|' + c] = (cnt[d + '|' + c] || 0) + 1;
           if (!mm || !mm.v[1] || mm.v[1] === '제외') return;
           const store = String(r[iS] ?? '').trim(), q = toNum(r[iQ]); if (!store || !q) return;
@@ -6874,6 +6883,7 @@ async function handleChannelFiles(files) {
         if (isTestStore(r[SC >= 0 ? SC : 8], r[SN >= 0 ? SN : 9])) return; // 테스트·교육장 매장 제외
         { // 매장 × 분류 × 세부구분1 × 채널 수량(판매수량 × 보정값) — "채널별 수량 저장"용
           const mm = lookup(code, r[H]);
+          if (saleDate) chanRawAdd(saleDate, String(r[SC >= 0 ? SC : 8] ?? '').trim(), String(r[SN >= 0 ? SN : 9] ?? '').trim(), normCode(code), String(r[H] ?? '').trim(), ch, toNum(r[Q]));
           if (saleDate && mm && mm.v[1] && mm.v[1] !== '제외') {
             const store = String(r[SC >= 0 ? SC : 8] ?? '').trim(), q = toNum(r[Q]);
             if (store && q) {
@@ -6933,6 +6943,69 @@ async function loadChannelQty(date) {
 async function loadChannelDates() {
   try { const raw = await storageGet('chanqty_dates'); return raw ? JSON.parse(raw) : []; } catch (e) { return []; }
 }
+// ── 채널 원자료(재분류용): chanraw_{날짜} = { v, date, names, prods, rows:[[매장,상품코드,채널번호(0내점·1포장·2배달),판매수량]] }, 목록 chanraw_dates
+const CHAN3 = ['내점', '포장', '배달'];
+async function loadChannelRaw(date) {
+  const raw = await storageGetLarge('chanraw_' + date); if (!raw) return null;
+  try { const o = JSON.parse(raw); return o && o.rows ? o : null; } catch (e) { return null; }
+}
+async function loadChannelRawDates() { try { const raw = await storageGet('chanraw_dates'); return new Set(raw ? JSON.parse(raw) : []); } catch (e) { return new Set(); } }
+async function saveChannelRaw(d, newChs) {
+  const cur = chanRawByDate[d]; if (!cur) return;
+  const prev = await loadChannelRaw(d), names = { ...(prev?.names || {}) }, prods = { ...(prev?.prods || {}) };
+  const rows = (prev?.rows || []).filter(r => !newChs.has(CHAN3[r[2]]));
+  Object.values(cur).forEach(o => { const ci = CHAN3.indexOf(o.ch); if (ci < 0) return; if (o.storeName) names[o.store] = o.storeName; if (o.name && !prods[o.code]) prods[o.code] = o.name; rows.push([o.store, o.code, ci, Math.round(o.qty * 1000) / 1000]); });
+  const ok = await withTimeout(storageSetLarge('chanraw_' + d, JSON.stringify({ v: 1, date: d, names, prods, rows })), 120000, '채널 원자료 저장');
+  if (!ok) throw new Error('chanraw 저장 실패');
+  const set = await loadChannelRawDates(); set.add(d); await storageSet('chanraw_dates', JSON.stringify([...set].sort()));
+}
+// 저장된 원자료를 지금 기준표로 다시 분류해 chanqty_{날짜}를 교체한다
+async function reclassChanDate(d) {
+  const raw = await loadChannelRaw(d); if (!raw) return false;
+  const lookup = buildChannelLookup(), agg = {};
+  raw.rows.forEach(([store, code, ci, q]) => {
+    if (isTestStore(store, raw.names?.[store])) return;
+    const mm = lookup(code, raw.prods?.[code] || ''); if (!mm || !mm.v[1] || mm.v[1] === '제외') return;
+    const k = [store, mm.v[1], mm.v[2] || '', ci].join('\u0001'), o = agg[k] || (agg[k] = { store, cat: mm.v[1], detail1: mm.v[2] || '', ci, qty: 0 });
+    o.qty += q * qtyMultiplier(mm.v[4]);
+  });
+  const rows = Object.values(agg).map(o => [o.store, o.cat, o.detail1, CHAN3[o.ci], Math.round(o.qty * 1000) / 1000]);
+  const ok = await withTimeout(storageSetLarge('chanqty_' + d, JSON.stringify({ v: 1, date: d, names: raw.names || {}, rows })), 120000, '채널별 수량 저장');
+  if (!ok) throw new Error(d + ' 저장 실패');
+  delete chanStatsCache[d]; delete chanHistInfo[d];
+  return true;
+}
+async function reclassChanDates(scope) {
+  if (!masterRowsForExport().length) { alert('기준표가 없습니다. ① 탭에서 먼저 올려주세요.'); return; }
+  const all = (await loadChannelDates()).slice().sort(), dates = scope.length === 10 ? [scope] : all.filter(d => d.startsWith(scope));
+  if (!dates.length) { alert('대상 날짜가 없습니다.'); return; }
+  if (!confirm(`${scope.length === 10 ? scope : scope + ' ' + dates.length + '일'} 채널별 수량을 지금 기준표로 다시 분류합니다. 계속할까요?\n(원자료가 저장된 날짜만 가능합니다)`)) return;
+  const note = document.getElementById('chanHistNote'), ok = [], skip = [], fail = [];
+  for (const d of dates) {
+    if (note) note.textContent = `재분류 중... ${ok.length + skip.length + fail.length + 1}/${dates.length} ${d}`;
+    try { (await reclassChanDate(d)) ? ok.push(d) : skip.push(d); } catch (e) { console.error(e); fail.push(d); }
+  }
+  await renderChanHistory(true);
+  if (note) note.textContent = `재분류 완료 ${ok.length}일` + (skip.length ? ` · 원자료 없어 건너뜀 ${skip.length}일(채널 파일을 한 번 더 처리해 "채널별 수량 저장"을 누르면 원자료가 함께 저장됩니다)` : '') + (fail.length ? ` · 실패 ${fail.length}일(${fail.join(', ')})` : '');
+}
+// 저장된 채널별 수량 내려받기: 하루 또는 한 달(scope = 'YYYY-MM-DD' | 'YYYY-MM')
+async function downloadChanSaved(scope) {
+  const note = document.getElementById('chanHistNote');
+  const all = (await loadChannelDates()).slice().sort(), dates = scope.length === 10 ? [scope] : all.filter(d => d.startsWith(scope));
+  if (!dates.length) { alert('저장된 날짜가 없습니다.'); return; }
+  const head = ['매출일자', '매장코드', '매장명', '분류', '세부구분1', '채널', '수량(판매수량×보정값)'], rows = [];
+  let n = 0;
+  for (const d of dates) {
+    if (note) note.textContent = `불러오는 중... ${++n}/${dates.length}`;
+    const o = await loadChannelQty(d); if (!o) continue;
+    o.rows.forEach(r => rows.push([d, r[0], o.names?.[r[0]] || '', r[1], r[2], r[3], r[4]]));
+  }
+  if (note) note.textContent = '';
+  if (!rows.length) { alert('내려받을 데이터가 없습니다.'); return; }
+  const name = `채널별수량_${scope}`;
+  if (rows.length <= 400000) { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), '채널별 수량'); XLSX.writeFile(wb, name + '.xlsx'); }
+  else { const esc2 = v => { const t = String(v ?? ''); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }; triggerDownload(new Blob(['\uFEFF' + [head, ...rows].map(r => r.map(esc2).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), name + '.csv'); }
+}
 async function saveChannelQty(btn) {
   const dates = Object.keys(chanAggByDate).filter(d => Object.keys(chanAggByDate[d]).length).sort();
   if (!dates.length) return;
@@ -6951,6 +7024,7 @@ async function saveChannelQty(btn) {
       const ok = await withTimeout(storageSetLarge('chanqty_' + d, JSON.stringify({ v: 1, date: d, names, rows })), 120000, '채널별 수량 저장');
       if (!ok) throw new Error(`${d} 저장 실패`);
       saved.add(d);
+      try { await saveChannelRaw(d, newChs); } catch (e) { console.warn('채널 원자료 저장 실패', d, e); }
     }
     await storageSet('chanqty_dates', JSON.stringify([...saved].sort()));
     dates.forEach(d => { delete chanStatsCache[d]; }); // 방금 저장한 날짜는 "자료 없음"으로 캐시돼 있을 수 있으니 비워서 다시 읽게 한다
@@ -9788,7 +9862,7 @@ function downloadSssg() {
   XLSX.writeFile(wb, `SSSG_운영확인_${R.start}_${R.end}.xlsx`);
 }
 
-Object.assign(window, { saveBeefMiskey, makeBeefTracking, downloadBeefTracking, setSiLogMonth, renderStoreInfoMatrix, downloadStoreInfoSnap, runSssgCheck, downloadSssg, sssgFilter, deleteStoreInfoVer, downloadChanMerged, setChanHistMonth, renderChanHistory, saveStoreTransitions, extractPickChange, extractPickClear, extractPickSearch, extractFilterInit,
+Object.assign(window, { downloadChanSaved, reclassChanDates, saveBeefMiskey, makeBeefTracking, downloadBeefTracking, setSiLogMonth, renderStoreInfoMatrix, downloadStoreInfoSnap, runSssgCheck, downloadSssg, sssgFilter, deleteStoreInfoVer, downloadChanMerged, setChanHistMonth, renderChanHistory, saveStoreTransitions, extractPickChange, extractPickClear, extractPickSearch, extractFilterInit,
   closureShowAll, makePizzaTracking, downloadPizzaTracking, renderStoreInfoLog, downloadStoreInfoLog,
   doLogin, doLogout,
   manualAddCode, toggleDay, toggleAddForm, addAnomalyToMaster, updateMasterName,
