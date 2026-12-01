@@ -2328,7 +2328,7 @@ async function processRawDailyFiles(fileList) {
       const minorNameRaw = cols.minorName >= 0 ? String(r[cols.minorName] ?? '').trim() : '';
       const productCodeVal = cols.productCode >= 0 ? normCode(r[cols.productCode]) : '';
       const sideProductCodeVal = cols.sideProductCode >= 0 ? normCode(r[cols.sideProductCode]) : '';
-      const productName = cols.productName >= 0 ? String(r[cols.productName] ?? '') : '';
+      const productName = MASTER_NAME_FORCE[(cols.productCode >= 0 ? normCode(r[cols.productCode]) : '') + '|' + (cols.sideProductCode >= 0 ? normCode(r[cols.sideProductCode]) : '')] || (cols.productName >= 0 ? String(r[cols.productName] ?? '') : ''); // POS 상품관리 기준 이름으로 통일
       const gubunVal = cols.gubun >= 0 ? String(r[cols.gubun] ?? '').trim() : '';
       const storeCodeVal = cols.storeCode >= 0 ? String(r[cols.storeCode] ?? '').trim() : '';
       const storeNameVal = cols.storeName >= 0 ? String(r[cols.storeName] ?? '').trim() : '';
@@ -3795,7 +3795,7 @@ async function reclassifyAndRedownload(date, btnEl) {
       const minorNameRaw = cols.minorName >= 0 ? String(r[cols.minorName] ?? '').trim() : '';
       const productCodeVal = cols.productCode >= 0 ? normCode(r[cols.productCode]) : '';
       const sideProductCodeVal = cols.sideProductCode >= 0 ? normCode(r[cols.sideProductCode]) : '';
-      const productName = cols.productName >= 0 ? String(r[cols.productName] ?? '') : '';
+      const productName = MASTER_NAME_FORCE[(cols.productCode >= 0 ? normCode(r[cols.productCode]) : '') + '|' + (cols.sideProductCode >= 0 ? normCode(r[cols.sideProductCode]) : '')] || (cols.productName >= 0 ? String(r[cols.productName] ?? '') : ''); // POS 상품관리 기준 이름으로 통일
       const gubunVal = cols.gubun >= 0 ? String(r[cols.gubun] ?? '').trim() : '';
       const { cat, detail1, detail2, factor: masterFactor, salesCat, src, srcLabel } = classifyForRow(minorCodeVal, majorName, midName, productName, minorNameRaw, productCodeVal, sideProductCodeVal, gubunVal);
       const { size, factor: guessedFactor } = sizeInfo(productName, minorNameRaw);
