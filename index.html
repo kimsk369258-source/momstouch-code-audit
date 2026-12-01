@@ -620,7 +620,7 @@
     <!-- 비프 판매현황 추출 -->
     <div class="card">
       <h2>비프 판매현황 추출 (가맹점 기준)</h2>
-      <div class="card-sub">피자 판매현황과 같은 방식입니다. <strong>취급점</strong>은 매장운영현황 F열 "BEEF 여부(런칭일)"가 있고 런칭일이 지난 매장, 구분은 가맹그룹(<strong>가맹1·2그룹 → 가맹점</strong>, <strong>직영사업그룹 → 직영팀</strong>)입니다. 비프 수량은 분류 "비프"(판매수량 × 보정값)이고 세부구분1(미트패티·비프패티 등)별로 나눠 보여줍니다. 매출은 저장돼 있지 않아 수량 기준입니다.</div>
+      <div class="card-sub">피자 판매현황과 같은 방식입니다. <strong>취급점</strong>은 매장운영현황 F열 "BEEF 여부(런칭일)"가 있고 런칭일이 지난 매장, 구분은 가맹그룹(<strong>가맹1·2그룹 → 가맹점</strong>, <strong>직영사업그룹 → 직영팀</strong>)입니다. 비프 수량은 분류 "비프"(판매수량 × 보정값)이고 세부구분1(미트패티·비프패티 등)별로 나눠 보여줍니다. P.mix는 <strong>비프매출(매출분류 "비프") ÷ 취급점 총매출</strong>(부가세 제외)입니다. 비프 매출이 저장되지 않은 날은 처음 조회할 때 저장된 합본에서 만들어 두므로 시간이 걸릴 수 있습니다.</div>
       <div class="toolbar" style="gap:8px; flex-wrap:wrap; margin-top:8px;">
         <label style="font-size:13px;">기간 <input type="date" id="bfStart" class="search-input" style="flex:none;"> ~ <input type="date" id="bfEnd" class="search-input" style="flex:none;"></label>
         <label style="font-size:12px; display:flex; align-items:center; gap:4px;" title="체크하면 취급점 매장만, 해제하면 현황에 없거나 런칭일 전인데 비프를 판 매장도 엑셀 일자별 raw 아래에 붙입니다"><input type="checkbox" id="bfActive" autocomplete="off"> 가맹점현황 매장만</label>
@@ -2081,7 +2081,7 @@ const dsFin = o => ({ rev: Math.round(o.rev), stores: o.stores.size, bySales: ds
 // 직영 집합이 있으면 v2(합계 + direct 분리분), 없으면 v1(합계만). 트렌드 브리핑은 합계 − direct로 가맹점 기준 값을 만든다.
 function dsDone(date, T, Dd, pzRev) { const o = Dd ? { v: 2, date, ...dsFin(T), direct: dsFin(Dd) } : { v: 1, date, ...dsFin(T) }; if (pzRev) Object.defineProperty(o, 'pzRev', { value: pzRev, enumerable: false }); return o; }
 // 매장별 [총매출, 피자매출(매출분류 "피자")] — ⑤ 피자 판매현황의 P.mix(= 피자매출 ÷ 총매출)용. 금액은 부가세 포함 그대로, 계산할 때 ÷1.1.
-function pzRevAdd(m, store, rev, sc) { if (!store || !rev) return; const a = m[store] || (m[store] = [0, 0, 0]); a[0] += rev; if (sc === '피자') a[1] += rev; else if (sc === '조각피자') a[2] += rev; }
+function pzRevAdd(m, store, rev, sc) { if (!store || !rev) return; const a = m[store] || (m[store] = [0, 0, 0, 0]); a[0] += rev; if (sc === '피자') a[1] += rev; else if (sc === '조각피자') a[2] += rev; else if (sc === '비프') a[3] += rev; }
 function buildDaySum(date, items, catEntries, consEntries, directSet) {
   const dset = directSet && directSet.size ? directSet : null, T = dsMk(), Dd = dset ? dsMk() : null, PZ = {};
   const each = (code, f) => { f(T); if (Dd && dset.has(code)) f(Dd); };
@@ -2094,7 +2094,7 @@ async function saveDaySum(sum) {
   const ok = await storageSet('daysum_' + sum.date, JSON.stringify(sum));
   if (ok) daySumCache[sum.date] = sum;
   if (ok && sum.pzRev) { // 매장별 매출 문서(피자 판매현황용) — 실패해도 일 요약 저장은 유지
-    try { const rows = Object.entries(sum.pzRev).map(([c, a]) => [c, Math.round(a[0]), Math.round(a[1]), Math.round(a[2])]); pzRevCache[sum.date] = Object.fromEntries(rows.map(([c, t, p, k]) => [c, [t, p, k]])); await storageSet('pzrev_' + sum.date, JSON.stringify({ v: 2, date: sum.date, rows })); } catch (e) { console.warn('pzrev save failed', sum.date, e); }
+    try { const rows = Object.entries(sum.pzRev).map(([c, a]) => [c, Math.round(a[0]), Math.round(a[1]), Math.round(a[2]), Math.round(a[3] || 0)]); pzRevCache[sum.date] = Object.fromEntries(rows.map(([c, t, p, k, b]) => [c, [t, p, k, b]])); pzRevVer[sum.date] = 3; await storageSet('pzrev_' + sum.date, JSON.stringify({ v: 3, date: sum.date, rows })); } catch (e) { console.warn('pzrev save failed', sum.date, e); }
   }
   return ok;
 }
@@ -2136,11 +2136,11 @@ async function daySumFromStoredExport(date, directSet) {
   if (bad) throw new Error('합본 형식 인식 실패');
   return dsDone(date, T, Dd, PZ);
 }
-const pzRevCache = {};
+const pzRevCache = {}, pzRevVer = {}; // pzRevVer: 저장 형식(3부터 비프매출 포함)
 async function loadPzRev(dates) {
   const need = dates.filter(d => !(d in pzRevCache));
   for (let i = 0; i < need.length; i += 10) await Promise.all(need.slice(i, i + 10).map(async d => {
-    try { const raw = await storageGet('pzrev_' + d); const o = raw ? JSON.parse(raw) : null; pzRevCache[d] = o && o.v >= 2 ? Object.fromEntries(o.rows.map(([c, t, p, k]) => [c, [t, p, k]])) : null; } catch (e) { pzRevCache[d] = null; }
+    try { const raw = await storageGet('pzrev_' + d); const o = raw ? JSON.parse(raw) : null; pzRevCache[d] = o && o.v >= 2 ? Object.fromEntries(o.rows.map(([c, t, p, k, b]) => [c, [t, p, k, b || 0]])) : null; pzRevVer[d] = o ? o.v : 0; } catch (e) { pzRevCache[d] = null; }
   }));
   return pzRevCache;
 }
@@ -9384,8 +9384,8 @@ function pzQuickSummary(c) {
   return `<div class="card"><div class="note" style="margin-bottom:6px;">기간 합계 (${c.dates.length}일) — 상세는 "엑셀 다운로드"</div>${tbTable(['구분', '취급점', '영업점', '피자 판매점', '피자 판매량', '싱글', '홀피자', '점일(영업점)', 'P.mix'], rows)}</div>`;
 }
 function bfQuickSummary(c) {
-  const K = c.subKeys, rows = PZ_SEGS.map(seg => { const s = bfSum(c.dates.map(d => c.days[d][seg]), K); return [seg, fmtNum(s.handled), fmtNum(s.open), fmtNum(s.sold), fmtNum(s.qty), ...K.map(k => fmtNum(s.subs[k] || 0)), pzF1(s.perOpen)]; });
-  return `<div class="card"><div class="note" style="margin-bottom:6px;">기간 합계 (${c.dates.length}일) — 상세는 "엑셀 다운로드"</div>${tbTable(['구분', '취급점', '영업점', '비프 판매점', '비프 판매량', ...K, '점일(영업점)'], rows)}</div>`;
+  const K = c.subKeys, rows = PZ_SEGS.map(seg => { const s = bfSum(c.dates.map(d => c.days[d][seg]), K); return [seg, fmtNum(s.handled), fmtNum(s.open), fmtNum(s.sold), fmtNum(s.qty), pzF1(s.perOpen), s.rev ? (s.pmix * 100).toFixed(1) + '%' : '–']; });
+  return `<div class="card"><div class="note" style="margin-bottom:6px;">기간 합계 (${c.dates.length}일) — 취급점·영업점·판매점은 구간 마지막 날 기준, 점일 = 판매량 ÷ 영업점일, P.mix = 비프매출 ÷ 총매출 · 상세는 "엑셀 다운로드"</div>${tbTable(['구분', '취급점', '영업점', '판매점', '판매량', '점일', 'P.mix'], rows)}</div>`;
 }
 function downloadPizzaTracking() {
   if (!pizzaLast) { alert('먼저 "조회"를 눌러주세요.'); return; }
@@ -9442,7 +9442,7 @@ function downloadPizzaTracking() {
 //   · 가맹점/직영팀 = 가맹그룹(직영사업그룹·직영팀 → 직영팀)
 //   · 비프 수량 = 분류 "비프"(판매수량 × 보정값). 세부구분1(미트패티·비프패티 등)별로 나눠 보여준다. 매출은 저장돼 있지 않아 수량 기준
 // ==========================================================================
-function beefTrackCompute(dates, byDate, info, log) {
+function beefTrackCompute(dates, byDate, info, log, revBy) {
   log = log || [];
   const IM = info.map || {}, alias = buildAliasMap(info);
   const out = { dates: [], days: {}, teams: {}, unknown: {}, unreg: {}, handledDays: {}, openDays: {}, rows: [], extraRows: [], subs: new Set(), noLaunch: 0 };
@@ -9451,7 +9451,8 @@ function beefTrackCompute(dates, byDate, info, log) {
   dates.forEach(d => {
     const ents = byDate[d]; if (!ents) return;
     out.dates.push(d);
-    const agg = {};
+    const agg = {}, rv = revBy && revBy[d];
+    if (rv) out.revDays = (out.revDays || 0) + 1;
     ents.forEach(e => {
       const code = alias[e.storeCode] || e.storeCode, q = Number(e.qty) || 0, isB = e.cat === '비프', sub = (e.detail1 || '').trim() || '(미분류)';
       if (!IM[code]) {
@@ -9460,13 +9461,14 @@ function beefTrackCompute(dates, byDate, info, log) {
         if (isB) { u.beef += q; u.dates.add(d); const x = xu[d + '|' + code] || (xu[d + '|' + code] = { date: d, code, name: e.storeName || '', team: '가맹점현황 없음', ac: '', launch: '', pizzaCode: '', seg: '가맹점', kind: '가맹점현황 없음', qty: 0, subs: {} }); x.qty += q; x.subs[sub] = (x.subs[sub] || 0) + q; out.subs.add(sub); }
         return;
       }
-      const a = agg[code] || (agg[code] = { tot: 0, bf: 0, subs: {} }); a.tot += q;
+      const a = agg[code] || (agg[code] = { tot: 0, bf: 0, subs: {}, rev: 0, brev: 0 }); a.tot += q;
       if (isB) { a.bf += q; a.subs[sub] = (a.subs[sub] || 0) + q; out.subs.add(sub); }
     });
+    if (rv) Object.entries(rv).forEach(([c0, x]) => { const code = alias[c0] || c0; if (!IM[code]) return; const a = agg[code] || (agg[code] = { tot: 0, bf: 0, subs: {}, rev: 0, brev: 0 }); a.rev += x[0] / 1.1; a.brev += (x[3] || 0) / 1.1; });
     const day = out.days[d] = {};
-    PZ_SEGS.forEach(s => { day[s] = { handled: 0, open: 0, closed: 0, sold: 0, noSale: 0, qty: 0, newly: 0, unregStores: 0, unregQty: 0, subs: {} }; });
+    PZ_SEGS.forEach(s => { day[s] = { handled: 0, open: 0, closed: 0, sold: 0, noSale: 0, qty: 0, newly: 0, unregStores: 0, unregQty: 0, subs: {}, rev: 0, bfRev: 0 }; });
     stores.forEach(code => {
-      const inf = IM[code], seg = pzSegOf(inf), r = day[seg], a = agg[code] || { tot: 0, bf: 0, subs: {} };
+      const inf = IM[code], seg = pzSegOf(inf), r = day[seg], a = agg[code] || { tot: 0, bf: 0, subs: {}, rev: 0, brev: 0 };
       const team = storeAttrAt(log, code, '팀', inf.team || '', d), ac = storeAttrAt(log, code, '담당 AC', inf.ac || '', d);
       const handled = !!inf.beefLaunch && inf.beefLaunch <= d;
       if (!handled) {
@@ -9476,8 +9478,9 @@ function beefTrackCompute(dates, byDate, info, log) {
       r.handled++; if (inf.beefLaunch === d) r.newly++;
       out.handledDays[code] = (out.handledDays[code] || 0) + 1; if (a.tot > 0) out.openDays[code] = (out.openDays[code] || 0) + 1;
       if (a.tot > 0) r.open++; else r.closed++;
+      r.rev += a.rev || 0; r.bfRev += a.brev || 0;
       if (a.bf > 0) { r.sold++; r.qty += a.bf; Object.entries(a.subs).forEach(([k, v]) => { r.subs[k] = (r.subs[k] || 0) + v; }); } else if (a.tot > 0) r.noSale++;
-      out.rows.push({ date: d, code, pizzaCode: inf.pizza || '', launch: inf.beefLaunch, name: inf.name || '', team, ac, seg, open: a.tot > 0 ? 1 : 0, qty: a.bf, subs: a.subs });
+      out.rows.push({ date: d, code, pizzaCode: inf.pizza || '', launch: inf.beefLaunch, name: inf.name || '', team, ac, seg, open: a.tot > 0 ? 1 : 0, qty: a.bf, subs: a.subs, rev: a.rev || 0, bfRev: a.brev || 0 });
       if (seg === '가맹점') { const t = team || '(팀 없음)'; const T = out.teams[t] || (out.teams[t] = { handledDays: 0, openDays: 0, qty: 0 }); T.handledDays++; if (a.tot > 0) T.openDays++; T.qty += a.bf; }
     });
   });
@@ -9486,34 +9489,34 @@ function beefTrackCompute(dates, byDate, info, log) {
   return out;
 }
 function bfSum(rows, subKeys) {
-  const s = { handled: 0, open: 0, closed: 0, sold: 0, noSale: 0, qty: 0, openDays: 0, soldDays: 0, n: rows.length, subs: {} };
-  rows.forEach((r, i) => { s.openDays += r.open; s.soldDays += r.sold; s.qty += r.qty; subKeys.forEach(k => { s.subs[k] = (s.subs[k] || 0) + (r.subs[k] || 0); }); if (i === rows.length - 1) { s.handled = r.handled; s.open = r.open; s.closed = r.closed; s.sold = r.sold; s.noSale = r.noSale; } });
-  s.perOpen = s.openDays ? s.qty / s.openDays : 0; s.perSold = s.soldDays ? s.qty / s.soldDays : 0;
+  const s = { handled: 0, open: 0, closed: 0, sold: 0, noSale: 0, qty: 0, openDays: 0, soldDays: 0, n: rows.length, subs: {}, rev: 0, bfRev: 0 };
+  rows.forEach((r, i) => { s.openDays += r.open; s.soldDays += r.sold; s.qty += r.qty; s.rev += r.rev || 0; s.bfRev += r.bfRev || 0; subKeys.forEach(k => { s.subs[k] = (s.subs[k] || 0) + (r.subs[k] || 0); }); if (i === rows.length - 1) { s.handled = r.handled; s.open = r.open; s.closed = r.closed; s.sold = r.sold; s.noSale = r.noSale; } });
+  s.perOpen = s.openDays ? s.qty / s.openDays : 0; s.perSold = s.soldDays ? s.qty / s.soldDays : 0; s.pmix = s.rev ? s.bfRev / s.rev : 0;
   return s;
 }
 let beefLast = null;
 function bfStoreSummary(c, seg) {
   const m = {};
   c.rows.filter(r => r.seg === seg).forEach(r => {
-    const a = m[r.code] || (m[r.code] = { code: r.code, pizzaCode: r.pizzaCode, name: r.name, team: r.team, ac: r.ac, launch: r.launch, openDays: 0, soldDays: 0, qty: 0, subs: {} });
-    a.team = r.team; a.ac = r.ac; if (r.open) a.openDays++; if (r.qty > 0) a.soldDays++; a.qty += r.qty; Object.entries(r.subs).forEach(([k, v]) => { a.subs[k] = (a.subs[k] || 0) + v; });
+    const a = m[r.code] || (m[r.code] = { code: r.code, pizzaCode: r.pizzaCode, name: r.name, team: r.team, ac: r.ac, launch: r.launch, openDays: 0, soldDays: 0, qty: 0, subs: {}, rev: 0, bfRev: 0 });
+    a.rev += r.rev || 0; a.bfRev += r.bfRev || 0; a.team = r.team; a.ac = r.ac; if (r.open) a.openDays++; if (r.qty > 0) a.soldDays++; a.qty += r.qty; Object.entries(r.subs).forEach(([k, v]) => { a.subs[k] = (a.subs[k] || 0) + v; });
   });
   return Object.values(m).sort((x, y) => (x.team || '').localeCompare(y.team || '', 'ko', { numeric: true }) || x.code.localeCompare(y.code));
 }
 function bfSegCard(c, seg) {
   const K = c.subKeys, all = bfSum(c.dates.map(d => c.days[d][seg]), K);
-  const head = ['구분', '취급점', '영업점', '휴점', '비프 판매점', '비프 미판매점', '비프 판매량', ...K, '점일(영업점)', '점일(판매점)'];
-  const row = (label, s) => [label, fmtNum(s.handled), fmtNum(s.open), fmtNum(s.closed), fmtNum(s.sold), fmtNum(s.noSale), fmtNum(s.qty), ...K.map(k => fmtNum(s.subs[k] || 0)), pzF1(s.perOpen), pzF1(s.perSold)];
+  const head = ['구분', '취급점', '영업점', '휴점', '비프 판매점', '비프 미판매점', '비프 판매량', ...K, '점일(영업점)', '점일(판매점)', 'P.mix'];
+  const row = (label, s) => [label, fmtNum(s.handled), fmtNum(s.open), fmtNum(s.closed), fmtNum(s.sold), fmtNum(s.noSale), fmtNum(s.qty), ...K.map(k => fmtNum(s.subs[k] || 0)), pzF1(s.perOpen), pzF1(s.perSold), s.rev ? (s.pmix * 100).toFixed(1) + '%' : '–'];
   const w = {}; c.dates.forEach(d => { const k = addDaysStr(d, -((dowOf(d) + 6) % 7)); (w[k] = w[k] || []).push(c.days[d][seg]); });
   const wk = Object.keys(w).sort().map(k => row(`주 ${k.slice(5)}~ (${w[k].length}일)`, bfSum(w[k], K)));
   const dy = c.dates.map(d => { const r = c.days[d][seg]; return row(`${d.slice(5)}(${DOW_KO[dowOf(d)]})${r.newly ? ` +${r.newly}` : ''}`, bfSum([r], K)); });
-  return `<div class="card"><h2>${seg} 비프 판매현황 ${seg === '가맹점' ? '<span class="note">(기준)</span>' : ''}</h2><div class="note">취급점·영업점·비프 판매점은 구간 마지막 날 기준 · 점일 = 판매량 ÷ 영업점(또는 판매점)일 합 · 수량은 판매수량 × 보정값 · 매출은 저장돼 있지 않아 수량 기준</div>${tbTable(head, [tot0(all, row), ...wk, ...dy], 1)}</div>`;
+  return `<div class="card"><h2>${seg} 비프 판매현황 ${seg === '가맹점' ? '<span class="note">(기준)</span>' : ''}</h2><div class="note">취급점·영업점·비프 판매점은 구간 마지막 날 기준 · 점일 = 판매량 ÷ 영업점(또는 판매점)일 합 · 수량은 판매수량 × 보정값 · P.mix = 비프매출(매출분류 "비프") ÷ 취급점 총매출(부가세 제외)</div>${tbTable(head, [tot0(all, row), ...wk, ...dy], 1)}</div>`;
   function tot0(a, f) { return f(`<strong>기간 합계(${a.n}일)</strong>`, a); }
 }
 function bfStoreCard(c, seg) {
   const list = bfStoreSummary(c, seg); if (!list.length) return '';
-  const K = c.subKeys, head = ['E코드', '피자코드', '매장명', '팀', '담당 AC', '런칭일', '영업일', '비프 판매일', '비프 판매량', ...K, '점일'];
-  const rows = list.map(a => [a.code, a.pizzaCode, esc(a.name), esc(a.team), esc(a.ac), a.launch, fmtNum(a.openDays), fmtNum(a.soldDays), fmtNum(a.qty), ...K.map(k => fmtNum(a.subs[k] || 0)), pzF1(a.openDays ? a.qty / a.openDays : 0)]);
+  const K = c.subKeys, head = ['E코드', '피자코드', '매장명', '팀', '담당 AC', '런칭일', '영업일', '비프 판매일', '비프 판매량', ...K, '점일', 'P.mix'];
+  const rows = list.map(a => [a.code, a.pizzaCode, esc(a.name), esc(a.team), esc(a.ac), a.launch, fmtNum(a.openDays), fmtNum(a.soldDays), fmtNum(a.qty), ...K.map(k => fmtNum(a.subs[k] || 0)), pzF1(a.openDays ? a.qty / a.openDays : 0), a.rev ? (a.bfRev / a.rev * 100).toFixed(1) + '%' : '–']);
   return `<div class="card"><h2>${seg} 비프 매장별 (${list.length}곳)</h2><div class="note">기간 합계 · 점일 = 판매량 ÷ 영업일 · 일자별 매장 데이터는 엑셀 "일자별 raw" 시트</div><details><summary style="cursor:pointer;">매장별 보기</summary>${tbTable(head, rows, 6)}</details></div>`;
 }
 function bfMismatch(c) {
@@ -9547,7 +9550,21 @@ async function makeBeefTracking() {
     const have = dates.filter(d => byDate[d] && byDate[d].length).sort();
     if (!have.length) throw new Error('이 기간에 저장된 일별 대조가 없습니다.');
     const siLog = await loadStoreInfoLog();
-    const c = beefTrackCompute(have, byDate, info, siLog); c._IM = info.map;
+    await loadPzRev(have);
+    const need = have.filter(d => (pzRevVer[d] || 0) < 3), failedRev = [];
+    if (need.length) {
+      if (need.length > 40 && !confirm(`비프 매출 자료가 없는 ${need.length}일을 저장된 합본에서 만듭니다(시간이 걸립니다). 진행할까요? (취소하면 P.mix 없이 수량만 계산합니다)`)) { /* 수량만 */ }
+      else {
+        const dir = await ensureDirectCodes(); let n = 0;
+        for (const d of need) {
+          st.innerHTML = `<span class="pill pill-neutral">비프 매출 자료 만드는 중 ${++n}/${need.length}</span><span>${d} · 저장된 합본에서 매장별 비프매출을 집계합니다</span>`;
+          try { await saveDaySum(await daySumFromStoredExport(d, dir)); } catch (e) { console.error('pzrev build failed', d, e); failedRev.push(d); }
+          await sleep(200);
+        }
+      }
+    }
+    const revBy = {}; have.forEach(d => { if ((pzRevVer[d] || 0) >= 3) revBy[d] = pzRevCache[d]; });
+    const c = beefTrackCompute(have, byDate, info, siLog, revBy); c._IM = info.map; c.noRevDays = have.filter(d => !revBy[d]);
     beefLast = { c, start, end };
     let html = '';
     if (!Object.values(info.map).some(v => v.beefLaunch)) html += '<div class="card"><span class="pill pill-bad">비프 런칭일 없음</span> 올려둔 매장운영현황에 F열 "BEEF 여부(런칭일)"가 저장돼 있지 않습니다. 매장운영현황을 ⑧ 탭에 다시 올려주세요(같은 적용일로 올리면 덮어씁니다).</div>';
@@ -9557,7 +9574,7 @@ async function makeBeefTracking() {
     const trs = Object.entries(c.teams).sort((a, b) => b[1].qty - a[1].qty).map(([t, v]) => [esc(t), fmtNum(v.handledDays / (c.dates.length || 1)), fmtNum(v.qty), pzF1(v.openDays ? v.qty / v.openDays : 0)]);
     html += `<div class="card"><h2>팀별 (가맹점)</h2>${tbTable(['팀', '평균 취급점', '비프 판매량', '점일(영업점)'], trs)}</div>`;
     const miss = dates.filter(d => !have.includes(d));
-    html += `<div class="note" style="margin:8px 0;">매장 ${fmtNum(Object.keys(info.map).length)}개 · 비프 런칭일 미등록 ${fmtNum(c.noLaunch)}개(취급점에서 제외) · 가맹점현황 월: ${esc(info.months.join(', '))}${miss.length ? ` · 저장된 일별 대조가 없는 날 ${miss.length}일(제외)` : ''}</div>`;
+    html += `<div class="note" style="margin:8px 0;">매장 ${fmtNum(Object.keys(info.map).length)}개 · 비프 런칭일 미등록 ${fmtNum(c.noLaunch)}개(취급점에서 제외) · 가맹점현황 월: ${esc(info.months.join(', '))}${miss.length ? ` · 저장된 일별 대조가 없는 날 ${miss.length}일(제외)` : ''}${c.noRevDays.length ? ` · 비프 매출을 만들지 못한 날 ${c.noRevDays.length}일(P.mix에서 제외)` : ''}</div>`;
     wrap.innerHTML = bfQuickSummary(c) + `<details style="margin:8px 0;"><summary style="cursor:pointer; font-size:13px;">화면에서 상세 보기 (일별·주별·매장별 — 엑셀에 모두 들어 있습니다)</summary>${html}</details>`;
     st.innerHTML = `<span class="pill pill-ok">✓ ${have.length}일 계산</span> ${start} ~ ${end}`;
   } catch (err) { st.innerHTML = `<span class="pill pill-bad">✗ 실패</span> ${esc(err.message)}`; console.error(err); }
@@ -9566,8 +9583,8 @@ async function makeBeefTracking() {
 function downloadBeefTracking() {
   if (!beefLast) { alert('먼저 "조회"를 눌러주세요.'); return; }
   const { c, start, end } = beefLast, K = c.subKeys, wb = XLSX.utils.book_new();
-  { const aoa = [['일자', '주차', 'E점포코드', '피자점포코드', '비프 오픈일', '매장명', '팀', '담당 AC', '포함구분', '직가맹 구분', '영업', '비프 수량', ...K, 'month']];
-    const line = (r, kind) => aoa.push([toExcelSerialDate(r.date), pzWeekLabel(r.date), r.code, r.pizzaCode, r.launch, r.name, r.team, r.ac, kind, r.seg === '직영팀' ? '직영점' : '가맹점', r.open ?? '', r.qty, ...K.map(k => r.subs[k] || 0), +r.date.slice(5, 7)]);
+  { const aoa = [['일자', '주차', 'E점포코드', '피자점포코드', '비프 오픈일', '매장명', '팀', '담당 AC', '포함구분', '직가맹 구분', '영업', '총매출(VAT제외)', '비프매출(VAT제외)', 'P.mix', '비프 수량', ...K, 'month']];
+    const line = (r, kind) => aoa.push([toExcelSerialDate(r.date), pzWeekLabel(r.date), r.code, r.pizzaCode, r.launch, r.name, r.team, r.ac, kind, r.seg === '직영팀' ? '직영점' : '가맹점', r.open ?? '', Math.round(r.rev || 0), Math.round(r.bfRev || 0), r.rev ? Math.round(r.bfRev / r.rev * 10000) / 10000 : '', r.qty, ...K.map(k => r.subs[k] || 0), +r.date.slice(5, 7)]);
     c.rows.slice().sort((x, y) => x.date.localeCompare(y.date)).forEach(r => line(r, '포함'));
     if (!document.getElementById('bfActive')?.checked) c.extraRows.filter(r => r.qty > 0).sort((x, y) => x.date.localeCompare(y.date) || x.code.localeCompare(y.code)).forEach(r => line(r, r.kind));
     const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 11 }, { wch: 8 }];
@@ -9580,15 +9597,15 @@ function downloadBeefTracking() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '불일치 매장'); }
   PZ_SEGS.forEach(seg => {
     const L = bfStoreSummary(c, seg); if (!L.length) return;
-    const aoa = [['E점포코드', '피자점포코드', '매장명', '팀', '담당 AC', '런칭일', '영업일', '비프 판매일', '비프 판매량', ...K, '점일']];
-    L.forEach(a => aoa.push([a.code, a.pizzaCode, a.name, a.team, a.ac, a.launch, a.openDays, a.soldDays, a.qty, ...K.map(k => a.subs[k] || 0), a.openDays ? Math.round(a.qty / a.openDays * 100) / 100 : 0]));
+    const aoa = [['E점포코드', '피자점포코드', '매장명', '팀', '담당 AC', '런칭일', '영업일', '비프 판매일', '비프 판매량', ...K, '점일', '총매출(VAT제외)', '비프매출(VAT제외)', 'P.mix']];
+    L.forEach(a => aoa.push([a.code, a.pizzaCode, a.name, a.team, a.ac, a.launch, a.openDays, a.soldDays, a.qty, ...K.map(k => a.subs[k] || 0), a.openDays ? Math.round(a.qty / a.openDays * 100) / 100 : 0, Math.round(a.rev), Math.round(a.bfRev), a.rev ? Math.round(a.bfRev / a.rev * 10000) / 10000 : '']));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), seg + ' 매장별');
   });
   PZ_SEGS.forEach(seg => {
-    const aoa = [['일자', '요일', '취급점', '신규 런칭', '영업점', '휴점', '비프 판매점', '비프 미판매점', '비프 판매량', ...K, '점일(영업점)', '점일(판매점)', '런칭일 미등록 판매점']];
-    c.dates.forEach(d => { const r = c.days[d][seg]; aoa.push([d, DOW_KO[dowOf(d)], r.handled, r.newly, r.open, r.closed, r.sold, r.noSale, r.qty, ...K.map(k => r.subs[k] || 0), r.open ? Math.round(r.qty / r.open * 100) / 100 : 0, r.sold ? Math.round(r.qty / r.sold * 100) / 100 : 0, r.unregStores]); });
+    const aoa = [['일자', '요일', '취급점', '신규 런칭', '영업점', '휴점', '비프 판매점', '비프 미판매점', '비프 판매량', ...K, '점일(영업점)', '점일(판매점)', '런칭일 미등록 판매점', '총매출(VAT제외)', '비프매출(VAT제외)', 'P.mix']];
+    c.dates.forEach(d => { const r = c.days[d][seg]; aoa.push([d, DOW_KO[dowOf(d)], r.handled, r.newly, r.open, r.closed, r.sold, r.noSale, r.qty, ...K.map(k => r.subs[k] || 0), r.open ? Math.round(r.qty / r.open * 100) / 100 : 0, r.sold ? Math.round(r.qty / r.sold * 100) / 100 : 0, r.unregStores, Math.round(r.rev), Math.round(r.bfRev), r.rev ? Math.round(r.bfRev / r.rev * 10000) / 10000 : '']); });
     const s = bfSum(c.dates.map(d => c.days[d][seg]), K);
-    aoa.push(['합계', '', s.handled, '', s.open, s.closed, s.sold, s.noSale, s.qty, ...K.map(k => s.subs[k] || 0), Math.round(s.perOpen * 100) / 100, Math.round(s.perSold * 100) / 100, '']);
+    aoa.push(['합계', '', s.handled, '', s.open, s.closed, s.sold, s.noSale, s.qty, ...K.map(k => s.subs[k] || 0), Math.round(s.perOpen * 100) / 100, Math.round(s.perSold * 100) / 100, '', Math.round(s.rev), Math.round(s.bfRev), s.rev ? Math.round(s.pmix * 10000) / 10000 : '']);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), seg);
   });
   XLSX.writeFile(wb, `비프판매현황_${start}_${end}.xlsx`);
