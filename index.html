@@ -9139,18 +9139,21 @@ function siOperating(map, kind, date) {
   return { set, hasLaunch };
 }
 // 월초/월말 두 현황 → 변동 가맹점, 비프운영점포, 피자운영점포 시트
-function siAddCompareSheets(wb, sMap, eMap, sDate, eDate) {
+function siAddCompareSheets(wb, sMap, eMap, sDate, eDate, sOrder, eOrder) {
   const meta = c => eMap[c] || sMap[c] || {};
+  // 정렬: 가맹점 먼저, 직영점은 맨 아래. 각 구간 안에서는 매장운영현황 파일의 순서(월말 → 월초에만 있던 매장)를 따른다.
+  const pos = {}; [...(eOrder || Object.keys(eMap)), ...(sOrder || Object.keys(sMap))].forEach(c => { if (!(c in pos)) pos[c] = Object.keys(pos).length; });
+  const rank = c => (isDirectStore(meta(c)) ? 1e6 : 0) + (pos[c] ?? 9e5);
   const ch = storeInfoDiff(sMap, eMap), per = {}; ch.forEach(x => (per[x.code] = per[x.code] || []).push(x));
   const rows = []; Object.keys(per).forEach(c => per[c].forEach(x => rows.push([c, x.name || meta(c).name || '', x.field, x.from, x.to])));
-  const ord = { '신규': 0, '제외': 1 }; rows.sort((a, b) => (ord[a[2]] ?? 2) - (ord[b[2]] ?? 2) || a[0].localeCompare(b[0]));
+  const ord = { '신규': 0, '제외': 1 }; rows.sort((a, b) => rank(a[0]) - rank(b[0]) || (ord[a[2]] ?? 2) - (ord[b[2]] ?? 2));
   const sum = {}; ch.forEach(x => { sum[x.field] = (sum[x.field] || 0) + 1; });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['E점포코드', '매장명', '항목', `월초(${sDate})`, `월말(${eDate})`], ...rows]), '변동 가맹점');
   [['beef', '비프운영점포', '비프 런칭일', 'beefLaunch'], ['pizza', '피자운영점포', '피자 런칭일', 'pizzaLaunch']].forEach(([kind, title, lab, key]) => {
     const A = siOperating(sMap, kind, sDate), B = siOperating(eMap, kind, eDate), codes = [...new Set([...A.set, ...B.set])];
     const note = (!A.hasLaunch || !B.hasLaunch) ? (kind === 'pizza' ? '※ 런칭일 정보가 없는 현황은 피자점포코드가 있는 매장을 운영점포로 봤습니다.' : '※ 이 현황에는 비프 런칭일이 없습니다 — 비프 여부 열이 있는 매장운영현황을 다시 올려야 채워집니다.') : '';
     const rr = codes.map(c => { const v = meta(c), a = A.set.has(c), b = B.set.has(c); return [c, v.pizza || '', v.name || '', v.group || '', v.team || '', v.ac || '', v[key] || '', a ? 'O' : '', b ? 'O' : '', a && b ? '유지' : b ? '신규 운영' : '운영 종료']; });
-    const o2 = { '신규 운영': 0, '운영 종료': 1, '유지': 2 }; rr.sort((x, y) => o2[x[9]] - o2[y[9]] || x[0].localeCompare(y[0]));
+    rr.sort((x, y) => rank(x[0]) - rank(y[0]));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['E점포코드', '피자점포코드', '매장명', '가맹그룹', '팀', '담당 AC', lab, `월초(${sDate})`, `월말(${eDate})`, '변동'], ...(rr.length ? rr : [[note || '해당 점포 없음']])]), title);
   });
 }
@@ -9158,12 +9161,12 @@ async function downloadStoreInfoSnap(kind, key) {
   try {
     const wb = XLSX.utils.book_new(), add = (name, o) => { if (o?.map) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(siSnapAoa(o)), name.slice(0, 31)); };
     let fn = '';
-    if (kind === 'v') { const o = await loadStoreInfoVer(key); if (o?.map) { siAddCompareSheets(wb, o.map, o.map, key, key); wb.SheetNames.splice(0, 1); delete wb.Sheets['변동 가맹점']; } add(key, o); fn = `매장운영현황_${key}.xlsx`; }
+    if (kind === 'v') { const o = await loadStoreInfoVer(key); if (o?.map) { siAddCompareSheets(wb, o.map, o.map, key, key, o.order, o.order); wb.SheetNames.splice(0, 1); delete wb.Sheets['변동 가맹점']; } add(key, o); fn = `매장운영현황_${key}.xlsx`; }
     else if (kind === 'm') { add(key, await loadStoreInfoForMonth(key)); fn = `매장운영현황_${key}_월별현황.xlsx`; }
     else if (kind === 'pair') {
       const vs = storeInfoVers.filter(v => v.date.startsWith(key)), s = vs.find(v => siMxClass(v, key) === 'start'), e = vs.filter(v => siMxClass(v, key) === 'end').pop();
       const so = s ? await loadStoreInfoVer(s.date) : null, eo = e ? await loadStoreInfoVer(e.date) : null;
-      if (so?.map && eo?.map) siAddCompareSheets(wb, so.map, eo.map, s.date, e.date);
+      if (so?.map && eo?.map) siAddCompareSheets(wb, so.map, eo.map, s.date, e.date, so.order, eo.order);
       if (so) add('월초_' + s.date, so); if (eo) add('월말_' + e.date, eo); fn = `매장운영현황_${key}_월초월말.xlsx`;
     } else { for (const v of storeInfoVers.slice().sort((a, b) => a.date.localeCompare(b.date))) add(v.date, await loadStoreInfoVer(v.date)); fn = `매장운영현황_저장버전_전체.xlsx`; }
     if (!wb.SheetNames.length) { alert('저장된 현황을 불러오지 못했습니다.'); return; }
