@@ -9386,12 +9386,48 @@ const PZ_ONLY_CODES = new Set(['C00001', 'C00023', 'C00024', 'C00025', 'C00029',
 const pzIsOnly = (code, inf) => PZ_ONLY_CODES.has(code) || PZ_ONLY_CODES.has(String(inf?.pizza || ''));
 function pzSegOf(info) { return isDirectStore(info) ? '직영팀' : '가맹점'; }
 const PZ_SEGS = ['가맹점', '직영팀'];
+// ── 날짜별 유효 현황 버전 기준 취급점 ──────────────────────────────────────────────
+// 조회 기간의 모든 현황 버전을 합친 목록(info.map)을 그대로 쓰면, 월초에 양도양수된 이전 매장(예: 전주호성점1)이
+// 새 현황(전주호성점2)과 함께 취급점·휴점으로 이중 집계된다. 그래서 날짜 d에 유효한 버전(적용일 ≤ d의 마지막 것)에
+// 있는 매장만 그날 취급점으로 본다. 첫 적용일 이전 날짜(버전이 없던 시기)는 예전 방식(합친 목록)을 그대로 쓴다.
+function rosterHas(info, code, d) {
+  const vs = info && info.vers; if (!vs || !vs.length) return true;
+  let v = null; for (const x of vs) { if (x.date <= d) v = x; else break; }
+  if (!v || !v.map) return true;
+  return !!v.map[code];
+}
+function xferSale(out, code, d) { const m = out.sale || (out.sale = {}), x = m[code] || (m[code] = { first: d, last: d }); if (d < x.first) x.first = d; if (d > x.last) x.last = d; }
+function xferOff(out, code, tot, q) { const m = out.off || (out.off = {}), x = m[code] || (m[code] = { days: 0, tot: 0, qty: 0 }); x.days++; x.tot += tot; x.qty += q; }
+const XFER_HEAD = ['구분', '이전 매장 코드', '이전 매장명', '이전 런칭일', '이전 마지막 현황 적용일', '현황에서 빠진 적용일', '기간 내 이전 매장 마지막 판매일', '현황 제외 후 판매일수', '현황 제외 후 수량', '후속 매장 코드', '후속 매장명', '후속 런칭일', '후속 런칭일 상태', '기간 내 후속 첫 판매일'];
+// 연속된 두 현황 버전 사이에서 사라진 매장(런칭일이 있던 매장만)과, 같은 이름에 숫자만 다른 새 매장(후속)을 짝지어 보여준다 — 양도양수 확인용
+function xferRows(c) {
+  const vs = c.vers || [], key = c.key || 'beefLaunch', base = n => String(n || '').replace(/\d+$/, '').trim(), rows = [], seen = new Set();
+  for (let i = 1; i < vs.length; i++) {
+    const A = vs[i - 1], B = vs[i];
+    Object.keys(A.map || {}).forEach(code => {
+      if (B.map[code] || seen.has(code)) return;
+      const pr = A.map[code]; if (!pr || !pr[key]) return; seen.add(code);
+      const b = base(pr.name), succ = b ? Object.keys(B.map).filter(k => !A.map[k] && base(B.map[k].name) === b) : [];
+      const sale = (c.sale || {})[code] || {}, off = (c.off || {})[code];
+      const head = [succ.length ? '양도양수(추정)' : '현황에서 빠짐(후속 매장 없음)', code, pr.name || '', pr[key] || '', A.date, B.date, sale.last || '', off ? off.days : 0, off ? Math.round(off.qty) : 0];
+      if (!succ.length) rows.push([...head, '', '', '', '', '']);
+      else succ.forEach(k => { const l = B.map[k][key] || '', s2 = (c.sale || {})[k] || {}; rows.push([...head, k, B.map[k].name || '', l, l ? '' : '런칭일 없음', s2.first || '']); });
+    });
+  }
+  rows.sort((x, y) => (x[0] === y[0] ? 0 : x[0].startsWith('양도양수') ? -1 : 1) || x[1].localeCompare(y[1]));
+  return rows;
+}
+function xferNote(c) {
+  const n = xferRows(c).length; if (!n) return '';
+  return `<div class="note" style="margin:4px 0 8px;">현황 버전이 바뀌며 빠진 매장 ${fmtNum(n)}곳은 새 현황 적용일부터 취급점에서 제외했습니다(양도양수 이전 매장 포함) — 엑셀 "양도양수 확인" 시트에서 이전·후속 매장을 확인할 수 있습니다.</div>`;
+}
 // dates: 정렬된 날짜들, byDate: date -> catqty entries, info: {map, order}
 function pizzaTrackCompute(dates, byDate, info, revBy, log) {
   log = log || [];
   const IM = info.map || {}, alias = buildAliasMap(info);
   const out = { dates: [], days: {}, teams: {}, unreg: {}, noLaunch: 0, unknown: new Set(), rows: [], misUnknown: {}, misUnreg: {}, handledDays: {}, openDays: {}, extraRows: [] };
   Object.values(IM).forEach(v => { if (!v.pizzaLaunch) out.noLaunch++; });
+  out.vers = info.vers || []; out.key = 'pizzaLaunch';
   const stores = Object.keys(IM).filter(c => !isTestStore(c, IM[c].name));
   dates.forEach(d => {
     const ents = byDate[d]; if (!ents) return;
@@ -9410,8 +9446,10 @@ function pizzaTrackCompute(dates, byDate, info, revBy, log) {
     PZ_SEGS.forEach(s => { day[s] = { handled: 0, open: 0, closed: 0, sold: 0, noSale: 0, qty: 0, single: 0, whole: 0, piece: 0, newly: 0, unregStores: 0, unregQty: 0, rev: 0, pzRev: 0, mom: 0 }; });
     stores.forEach(code => {
       const inf = IM[code], seg = pzSegOf(inf), r = day[seg], a = agg[code] || { tot: 0, pz: 0, sg: 0, pc: 0 };
+      if (a.tot > 0) xferSale(out, code, d);
       const handled = !!inf.pizzaLaunch && inf.pizzaLaunch <= d && !closedOn(code, d);
       if (closedOn(code, d)) return; // 폐점일 다음 날부터는 취급점·불일치 어디에도 넣지 않는다
+      if (!rosterHas(info, code, d)) { if (a.tot > 0) xferOff(out, code, a.tot, a.pz); return; } // 그날 유효한 현황 버전에 없는 매장(양도양수 이전 매장 등)
       if (!handled) { if (a.pz > 0) { r.unregStores++; r.unregQty += a.pz; const m = out.misUnreg[code] || (out.misUnreg[code] = { code, name: inf.name, team: inf.team, seg, launch: inf.pizzaLaunch || '', days: 0, qty: 0 }); m.days++; m.qty += a.pz; out.extraRows.push({ date: d, code, pizzaCode: inf.pizza || '', name: inf.name || '', team: storeAttrAt(log, code, '팀', inf.team || '', d), ac: storeAttrAt(log, code, '담당 AC', inf.ac || '', d), launch: inf.pizzaLaunch || '', seg, kind: '런칭일 없음/이전', rev: a.rev || 0, pzRev: a.prev || 0, qty: a.pz, single: a.sg, piece: a.pc, pieceRev: a.krev || 0, only: pzIsOnly(code, inf) }); } return; }
       r.handled++; if (inf.pizzaLaunch === d) r.newly++;
       out.handledDays[code] = (out.handledDays[code] || 0) + 1; if (a.tot > 0) out.openDays[code] = (out.openDays[code] || 0) + 1;
@@ -9553,11 +9591,13 @@ function pzTeamCard(c) {
   return `<div class="card"><h2>팀별 (가맹점)</h2>${tbTable(['팀', '평균 취급점', '피자 판매량', '점일(영업점)'], rows)}</div>`;
 }
 // 조회 결과는 구간 합계 한 표만 보여주고, 자세한 내용은 엑셀로 받는다(상세는 접어 둠)
-function pzQuickSummary(c) {
+function pzQuickSummary(c) { return pzQuickSummary0(c) + xferNote(c); }
+function pzQuickSummary0(c) {
   const rows = PZ_SEGS.map(seg => { const s = pzSum(c.dates.map(d => c.days[d][seg])); return [seg, fmtNum(s.handled), fmtNum(s.open), fmtNum(s.sold), fmtNum(s.qty), fmtNum(s.single), fmtNum(s.whole), pzF1(s.perOpen), s.rev ? (s.pmix * 100).toFixed(1) + '%' : '–']; });
   return `<div class="card"><div class="note" style="margin-bottom:6px;">기간 합계 (${c.dates.length}일) — 상세는 "엑셀 다운로드"</div>${tbTable(['구분', '취급점', '영업점', '피자 판매점', '피자 판매량', '싱글', '홀피자', '점일(영업점)', 'P.mix'], rows)}</div>`;
 }
-function bfQuickSummary(c) {
+function bfQuickSummary(c) { return bfQuickSummary0(c) + xferNote(c); }
+function bfQuickSummary0(c) {
   const K = c.subKeys, rows = PZ_SEGS.map(seg => { const s = bfSum(c.dates.map(d => c.days[d][seg]), K); return [seg, fmtNum(s.handled), fmtNum(s.open), fmtNum(s.sold), fmtNum(s.qty), pzF1(s.perOpen), s.rev ? (s.pmix * 100).toFixed(1) + '%' : '–']; });
   return `<div class="card"><div class="note" style="margin-bottom:6px;">기간 합계 (${c.dates.length}일) — 취급점·영업점·판매점은 구간 마지막 날 기준, 점일 = 판매량 ÷ 영업점일, P.mix = 비프매출 ÷ 총매출 · 상세는 "엑셀 다운로드"</div>${tbTable(['구분', '취급점', '영업점', '판매점', '판매량', '점일', 'P.mix'], rows)}</div>`;
 }
@@ -9606,6 +9646,7 @@ function downloadPizzaTracking() {
     aoa.push(['합계', '', s.handled, '', s.open, s.closed, s.sold, s.noSale, s.qty, s.single, s.whole, Math.round(s.perOpen * 100) / 100, Math.round(s.perSold * 100) / 100, Math.round(s.rev), Math.round(s.mom), Math.round(s.pzRev), s.rev ? Math.round(s.pmix * 10000) / 10000 : '']);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), t.label);
   });
+  { const R = xferRows(c); if (R.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([XFER_HEAD, ...R]), '양도양수 확인'); }
   XLSX.writeFile(wb, `피자판매현황_${start}_${end}.xlsx`);
 }
 
@@ -9633,6 +9674,7 @@ function beefTrackCompute(dates, byDate, info, log, revBy) {
   const IM = info.map || {}, alias = buildAliasMap(info);
   const out = { dates: [], days: {}, teams: {}, unknown: {}, unreg: {}, handledDays: {}, openDays: {}, rows: [], extraRows: [], subs: new Set(), noLaunch: 0 };
   Object.values(IM).forEach(v => { if (!v.beefLaunch) out.noLaunch++; });
+  out.vers = info.vers || []; out.key = 'beefLaunch';
   const stores = Object.keys(IM).filter(c => !isTestStore(c, IM[c].name)), xu = {};
   dates.forEach(d => {
     const ents = byDate[d]; if (!ents) return;
@@ -9656,7 +9698,9 @@ function beefTrackCompute(dates, byDate, info, log, revBy) {
     stores.forEach(code => {
       const inf = IM[code], seg = pzSegOf(inf), r = day[seg], a = agg[code] || { tot: 0, bf: 0, subs: {}, rev: 0, brev: 0 };
       const team = storeAttrAt(log, code, '팀', inf.team || '', d), ac = storeAttrAt(log, code, '담당 AC', inf.ac || '', d);
+      if (a.tot > 0) xferSale(out, code, d);
       if (closedOn(code, d)) return; // 폐점일 다음 날부터는 취급점·불일치 어디에도 넣지 않는다
+      if (!rosterHas(info, code, d)) { if (a.tot > 0) xferOff(out, code, a.tot, a.bf); return; } // 그날 유효한 현황 버전에 없는 매장(양도양수 이전 매장 등)
       const handled = !!inf.beefLaunch && inf.beefLaunch <= d;
       if (!handled) {
         if (beefMiskey.has(code)) return; // 비프를 팔지 않는데 POS 키만 잘못 눌린 매장
@@ -9796,6 +9840,7 @@ function downloadBeefTracking() {
     aoa.push(['합계', '', s.handled, '', s.open, s.closed, s.sold, s.noSale, s.qty, ...K.map(k => s.subs[k] || 0), Math.round(s.perOpen * 100) / 100, Math.round(s.perSold * 100) / 100, '', Math.round(s.rev), Math.round(s.bfRev), s.rev ? Math.round(s.pmix * 10000) / 10000 : '']);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), seg);
   });
+  { const R = xferRows(c); if (R.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([XFER_HEAD, ...R]), '양도양수 확인'); }
   XLSX.writeFile(wb, `비프판매현황_${start}_${end}.xlsx`);
 }
 
