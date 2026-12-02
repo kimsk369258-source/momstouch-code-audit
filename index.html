@@ -257,7 +257,8 @@
         <input type="text" placeholder="분류(예: 제외)" id="kw-cat" style="width:100px">
         <input type="text" placeholder="세부구분1" id="kw-detail1" style="width:90px">
         <input type="text" placeholder="세부구분2" id="kw-detail2" style="width:90px">
-        <input type="text" placeholder="보정값" id="kw-factor" style="width:70px">
+        <input type="text" placeholder="판매보정값" id="kw-factor" style="width:80px">
+        <input type="text" placeholder="패티보정값" id="kw-pfactor" style="width:80px">
         <button class="btn btn-primary btn-sm" onclick="addKeywordRule()">추가</button>
       </div>
       <div id="keywordRulesList" style="margin-top:10px;"></div>
@@ -273,8 +274,8 @@
         <input type="text" placeholder="분류" id="mf-cat" style="width:90px">
         <input type="text" placeholder="세부구분1" id="mf-detail1" style="width:90px">
         <input type="text" placeholder="세부구분2" id="mf-detail2" style="width:90px">
-        <input type="text" placeholder="보정값" id="mf-factor" style="width:70px">
-        <input type="text" placeholder="발주품목" id="mf-orderItem" style="width:100px">
+        <input type="text" placeholder="판매보정값" id="mf-factor" style="width:80px">
+        <input type="text" placeholder="패티보정값" id="mf-pfactor" style="width:80px">
         <button class="btn btn-primary btn-sm" onclick="manualAddCode()">추가</button>
       </div>
       <div class="toolbar" style="margin-top:14px;">
@@ -419,7 +420,7 @@
 
     <div class="card" id="stockCard" style="display:none;"><!-- 비노출: 되살리려면 style="display:none;" 삭제 -->
       <h2>재고 현황</h2>
-      <div class="card-sub">배송일자별 입고와 일별 판매(판매수량×보정값)를 날짜순으로 따라가며 재고를 추정합니다. 배송받은 날부터 판매 가능하다고 보고, 재고가 0 아래로 내려가는 순간은 "입고로 설명 안 되는 판매"로 따로 쌓은 뒤 0부터 다시 셉니다 — 기초재고를 몰라도 시간이 지나면 추정 재고가 실제에 수렴합니다.</div>
+      <div class="card-sub">배송일자별 입고와 일별 판매(판매수량×패티수량 보정값)를 날짜순으로 따라가며 재고를 추정합니다. 배송받은 날부터 판매 가능하다고 보고, 재고가 0 아래로 내려가는 순간은 "입고로 설명 안 되는 판매"로 따로 쌓은 뒤 0부터 다시 셉니다 — 기초재고를 몰라도 시간이 지나면 추정 재고가 실제에 수렴합니다.</div>
       <div class="toolbar">
         <input id="stockStoreSearch" class="search-input" style="flex:none; width:200px;" placeholder="🔍 매장코드·매장명 검색" oninput="filterStockStores()" onkeydown="if(event.key==='Enter'){event.preventDefault(); pickFirstStockStore();}">
         <select id="stockStoreSelect" class="search-input" style="flex:none; min-width:220px;" onchange="renderStockTable()">
@@ -443,7 +444,7 @@
     </div>
     <div class="card">
       <h2>배송회차별 전체 매장 현황 (본부 코칭용)</h2>
-      <div class="card-sub">선택한 배송회차에 대해 매장별로 "그 회차 배송량(개)"과 "그 회차 사용기간의 판매(개, 판매수량×보정값)"를 비교합니다. 토 배송 = 토·일·월, 화 배송 = 화·수, 목 배송 = 목·금 사용분.</div>
+      <div class="card-sub">선택한 배송회차에 대해 매장별로 "그 회차 배송량(개)"과 "그 회차 사용기간의 판매(개, 판매수량×패티수량 보정값)"를 비교합니다. 토 배송 = 토·일·월, 화 배송 = 화·수, 목 배송 = 목·금 사용분.</div>
       <div class="toolbar" style="flex-wrap:wrap; gap:8px;">
         <select id="cycleSelect" class="search-input" style="flex:none; min-width:260px;"></select>
         <select id="cycleItemSelect" class="search-input" style="flex:none; min-width:160px;"></select>
@@ -532,7 +533,7 @@
   <section class="panel" id="panel-extract">
     <div class="card">
       <h2>매장별 일자별 상품 데이터 추출</h2>
-      <div class="card-sub">저장된 일별 대조 이력에서, 분류(버거/치킨/피자/비프)별 매장×날짜 판매수량(판매수량 × 보정값 — 예: "싸이버거 3개" 2건 = 6개)을 지금 쓰시는 엑셀과 같은 레이아웃(행=매장, 열=날짜)으로 뽑아드립니다. 원본 파일을 다시 올릴 필요 없이, 이미 저장된 데이터에서 바로 만듭니다.</div>
+      <div class="card-sub">저장된 일별 대조 이력에서, 분류(버거/치킨/피자/비프)별 매장×날짜 판매수량(판매수량 × 기준표 분류 보정값 — 예: "싸이버거 3개" 2건 = 6개)을 지금 쓰시는 엑셀과 같은 레이아웃(행=매장, 열=날짜)으로 뽑아드립니다. 원본 파일을 다시 올릴 필요 없이, 이미 저장된 데이터에서 바로 만듭니다.</div>
       <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-top:10px;">
         <div>
           <label style="display:block; font-size:12px; color:#6b7280; margin-bottom:4px;">시작일</label>
@@ -590,7 +591,7 @@
     </div>
     <div class="card">
       <h2>일자별 가맹점 실제 판매(소진) 추출 — 발주품목 기준</h2>
-      <div class="card-sub">판매 소진 원장에서 매장 × 날짜별 발주품목 판매량을 뽑습니다(판매수량 × 보정값, 뼈치킨은 한마리·반반 2봉 / 반마리·기타 1봉 규칙). 품목마다 시트 1장(행 = 매장, 열 = 날짜) + 전국 일자별 합계 시트가 만들어집니다. 휴무(그날 판매 기록 없음)는 빈칸, 영업했지만 판매 0이면 0으로 구분합니다.</div>
+      <div class="card-sub">판매 소진 원장에서 매장 × 날짜별 발주품목 판매량을 뽑습니다(판매수량 × 패티수량 보정값[세부구분1보정값], 뼈치킨은 한마리·반반 2봉 / 반마리·기타 1봉 규칙). 품목마다 시트 1장(행 = 매장, 열 = 날짜) + 전국 일자별 합계 시트가 만들어집니다. 휴무(그날 판매 기록 없음)는 빈칸, 영업했지만 판매 0이면 0으로 구분합니다.</div>
       <div class="toolbar" style="gap:8px; flex-wrap:wrap; margin-top:10px;">
         <input type="date" id="soldExStart" class="search-input" style="flex:none;"> ~
         <input type="date" id="soldExEnd" class="search-input" style="flex:none;">
@@ -842,6 +843,8 @@ const indirectCache = {}; // date -> 간접 분류 목록
 // 업로드한 기준표 파일을 가공하지 않고 그대로 저장해둔 것 — 다운로드 시 이걸 그대로
 // 돌려줘야 "올린 그대로 다시 나온다"가 보장된다. { header: [...], rows: [[...], ...] }
 let masterRawSnapshot = null;
+// 기준표에 "세부구분1보정값"(패티수량 보정)이 한 건이라도 있으면 true — 그때부터 싸이플렉스 자동 ×2 규칙은 쓰지 않는다
+let masterHasPatty = false;
 let anomaliesCache = {}; // date -> anomalies[] (이상 항목 다운로드 버튼이 참조)
 let masterUpdatedAt = null;
 let masterRowCount = 0;
@@ -1148,7 +1151,8 @@ function resolveMasterCols(header) {
     cat: idxAny(['분류', '기준표 분류']),
     detail1: idxAny(['세부구분1', '세부구분']),
     detail2: idx('세부구분2'),
-    factor: idxAny(['세부구분보정값', '보정값']),
+    factor: idxAny(['기준표분류보정값', '세부구분보정값', '보정값']),
+    pfactor: idxAny(['세부구분1보정값', '패티보정값', '패티수량보정값']),
     orderItem: idx('발주품목'),
     salesCat: idxAny(['매출분류', '매출 분류']),
   };
@@ -1167,7 +1171,7 @@ function buildMasterMapFromRows(json) {
   const orphanEntries = [];
   const orphanIndex = {};
   const namesByCode = {}; // code -> [{name, cat, detail1, detail2, factor, orderItem}]
-  let count = 0;
+  let count = 0, anyPatty = false;
   for (let i = headerRowIdx + 1; i < json.length; i++) {
     const r = json[i];
     const rawMinor = cols.minorCode >= 0 ? r[cols.minorCode] : '';
@@ -1181,6 +1185,9 @@ function buildMasterMapFromRows(json) {
     const detail2 = cols.detail2 >= 0 ? String(r[cols.detail2] ?? '').trim() : '';
     const factorRaw = cols.factor >= 0 ? String(r[cols.factor] ?? '').trim() : '';
     const factor = factorRaw !== '' && !isNaN(Number(factorRaw)) ? Number(factorRaw) : null;
+    const pfactorRaw = cols.pfactor >= 0 ? String(r[cols.pfactor] ?? '').trim() : '';
+    const pfactor = pfactorRaw !== '' && !isNaN(Number(pfactorRaw)) ? Number(pfactorRaw) : null;
+    if (pfactor != null && cat !== '제외') anyPatty = true;
     const orderItem = cols.orderItem >= 0 ? String(r[cols.orderItem] ?? '').trim() : '';
     const salesCat = cols.salesCat >= 0 ? String(r[cols.salesCat] ?? '').trim() : '';
     const gubunVal = cols.gubun >= 0 ? String(r[cols.gubun] ?? '').trim() : '';
@@ -1200,9 +1207,9 @@ function buildMasterMapFromRows(json) {
     // 어느 세트에 들어있든 사이드상품코드 자체는 고정이기 때문.
     if (cat || orderItem || factor != null) {
       if (productCode) {
-        productCodeOverrides[productCode + '|' + pcKeySuffix] = { cat, detail1, detail2, factor, orderItem, salesCat };
+        productCodeOverrides[productCode + '|' + pcKeySuffix] = { cat, detail1, detail2, factor, pfactor, orderItem, salesCat };
       } else if (sideProductCode) {
-        productCodeOverrides['*|' + sideProductCode] = { cat, detail1, detail2, factor, orderItem, salesCat };
+        productCodeOverrides['*|' + sideProductCode] = { cat, detail1, detail2, factor, pfactor, orderItem, salesCat };
       }
     }
 
@@ -1217,7 +1224,7 @@ function buildMasterMapFromRows(json) {
         majorName: cols.majorName >= 0 ? String(r[cols.majorName] ?? '').trim() : '',
         midCode: normCode(cols.midCode >= 0 ? r[cols.midCode] : ''),
         midName: cols.midName >= 0 ? String(r[cols.midName] ?? '').trim() : '',
-        productCode, sideProductCode, productName, cat, detail1, detail2, factor, orderItem, salesCat,
+        productCode, sideProductCode, productName, cat, detail1, detail2, factor, pfactor, orderItem, salesCat,
       });
     }
 
@@ -1227,7 +1234,7 @@ function buildMasterMapFromRows(json) {
       if (!productCode && !productName) continue;
       if (cat || orderItem) {
         const key = productCode ? ('PC:' + productCode) : ('NM:' + productName);
-        orphanIndex[key] = { cat, detail1, detail2, factor, orderItem, salesCat };
+        orphanIndex[key] = { cat, detail1, detail2, factor, pfactor, orderItem, salesCat };
       }
       continue;
     }
@@ -1239,7 +1246,7 @@ function buildMasterMapFromRows(json) {
       midName: cols.midName >= 0 ? String(r[cols.midName] ?? '').trim() : '',
       minorCode: code,
       minorName: cols.minorName >= 0 ? String(r[cols.minorName] ?? '').trim() : '',
-      productName, cat, detail1, detail2, factor, orderItem, salesCat,
+      productName, cat, detail1, detail2, factor, pfactor, orderItem, salesCat,
     };
 
     // 같은 코드가 여러 줄로 올라온 경우(상품명별로 분류를 따로 지정한 파일) — 코드 레벨
@@ -1259,7 +1266,7 @@ function buildMasterMapFromRows(json) {
     if (!namesByCode[code]) namesByCode[code] = [];
     namesByCode[code].push({
       name: rowEntry.productName, cat: rowEntry.cat,
-      detail1: rowEntry.detail1, detail2: rowEntry.detail2, factor: rowEntry.factor,
+      detail1: rowEntry.detail1, detail2: rowEntry.detail2, factor: rowEntry.factor, pfactor: rowEntry.pfactor,
       orderItem: rowEntry.orderItem, salesCat: rowEntry.salesCat,
     });
 
@@ -1269,7 +1276,7 @@ function buildMasterMapFromRows(json) {
     if (rowEntry.productName && (rowEntry.cat || rowEntry.orderItem || rowEntry.factor != null)) {
       productOverrides[code + '|' + rowEntry.productName] = {
         cat: rowEntry.cat, detail1: rowEntry.detail1, detail2: rowEntry.detail2,
-        factor: rowEntry.factor, orderItem: rowEntry.orderItem, salesCat: rowEntry.salesCat,
+        factor: rowEntry.factor, pfactor: rowEntry.pfactor, orderItem: rowEntry.orderItem, salesCat: rowEntry.salesCat,
         // 이 "소분류|상품명" 값이 어느 상품코드 행에서 왔는지 — 다른 상품코드 거래가 이름이
         // 같다는 이유로 이 값을 빌려 쓰면 "간접 분류"로 드러내기 위해 기록한다.
         srcPc: productCode || '',
@@ -1296,7 +1303,7 @@ function buildMasterMapFromRows(json) {
     // 코드 레벨 productName은 그대로 대표 상품명 1개만 남겨둔다.
   });
 
-  return { map, productOverrides, productCodeOverrides, orphanEntries, orphanIndex, count, rawHeader: header, rawRows: json.slice(headerRowIdx + 1).map(r => r.map(v => v == null ? '' : String(v))) };
+  return { map, productOverrides, productCodeOverrides, orphanEntries, orphanIndex, count, hasPatty: anyPatty, rawHeader: header, rawRows: json.slice(headerRowIdx + 1).map(r => r.map(v => v == null ? '' : String(v))) };
 }
 
 // 저장된 원본 스냅샷으로부터 분류 매칭에 쓰는 자료구조(masterMap 등)를 다시 계산한다.
@@ -1306,7 +1313,8 @@ function recomputeMasterFromSnapshot() {
   if (masterRawSnapshot && masterRawSnapshot.header && masterRawSnapshot.rows) {
     try {
       const json = [masterRawSnapshot.header, ...masterRawSnapshot.rows];
-      const { map, productOverrides, productCodeOverrides, orphanEntries, orphanIndex, count } = buildMasterMapFromRows(json);
+      const { map, productOverrides, productCodeOverrides, orphanEntries, orphanIndex, count, hasPatty } = buildMasterMapFromRows(json);
+      masterHasPatty = !!hasPatty;
       masterMap = map; masterProductOverrides = productOverrides; masterProductCodeOverrides = productCodeOverrides;
       masterOrphanEntries = orphanEntries; masterOrphanIndex = orphanIndex; masterRowCount = count;
       return;
@@ -1334,6 +1342,15 @@ function repairErrorNames(snap) {
   snap.rows.forEach(r => { const k = String(r[iP] ?? '').trim() + '|' + (iS >= 0 ? String(r[iS] ?? '').trim() : ''), f = MASTER_NAME_FORCE[k]; if (f && String(r[iN] ?? '') !== f) { r[iN] = f; bad++; } });
   return bad;
 }
+// 예전 기준표(15번째 열 "세부구분 보정값", 16번째 열 "발주품목")를 새 열 이름으로 바꾼다.
+// "발주품목" 칸은 소진 계산에 쓰지 않던 옛 필드라 비우고 그 자리를 "세부구분1보정값"(패티수량 보정)으로 쓴다.
+function migrateMasterHeader(snap) {
+  if (!snap || !snap.header || !snap.rows || snap.header.length !== 16) return false;
+  if (snap.header[14] !== '세부구분 보정값' || snap.header[15] !== '발주품목') return false;
+  snap.header = COMBINED_HEADER.slice();
+  snap.rows.forEach(r => { r[14] = r[14] ?? ''; r[15] = ''; });
+  return true;
+}
 async function loadMaster() {
   const raw = await storageGetLarge('master');
   if (!raw) { masterRawSnapshot = null; masterKeywordRules = []; masterUpdatedAt = null; recomputeMasterFromSnapshot(); renderMasterStatus(); renderMasterTable(); renderKeywordRules(); return; }
@@ -1342,6 +1359,7 @@ async function loadMaster() {
     masterRawSnapshot = obj.rawSnapshot || null;
     masterKeywordRules = obj.keywordRules || [];
     masterUpdatedAt = obj.updatedAt || null;
+    try { migrateMasterHeader(masterRawSnapshot); } catch (e) { console.warn('기준표 헤더 이전 실패', e); }
     try { var fixedNames = repairErrorNames(masterRawSnapshot); } catch (e) { fixedNames = 0; }
   } catch (e) { masterRawSnapshot = null; masterKeywordRules = []; masterUpdatedAt = null; }
   recomputeMasterFromSnapshot();
@@ -1391,17 +1409,18 @@ async function addKeywordRule() {
   const detail1 = g('kw-detail1'), detail2 = g('kw-detail2');
   const factorRaw = g('kw-factor');
   const factor = factorRaw !== '' && !isNaN(Number(factorRaw)) ? Number(factorRaw) : null;
+  const pfRaw = g('kw-pfactor'), pfactor = pfRaw !== '' && !isNaN(Number(pfRaw)) ? Number(pfRaw) : null;
   try {
     await withMasterLock(async () => {
       const newRules = masterKeywordRules.filter(r => r.keyword !== keyword);
-      newRules.push({ keyword, cat, detail1, detail2, factor });
+      newRules.push({ keyword, cat, detail1, detail2, factor, pfactor });
       await saveMaster(undefined, newRules);
     });
   } catch (err) {
     alert('저장 실패: ' + err.message);
     return;
   }
-  ['kw-keyword','kw-cat','kw-detail1','kw-detail2','kw-factor'].forEach(id => document.getElementById(id).value = '');
+  ['kw-keyword','kw-cat','kw-detail1','kw-detail2','kw-factor','kw-pfactor'].forEach(id => document.getElementById(id).value = '');
 }
 
 async function deleteKeywordRule(keyword) {
@@ -1423,9 +1442,9 @@ function renderKeywordRules() {
     el.innerHTML = '<div class="empty">등록된 키워드 규칙이 없습니다.</div>';
     return;
   }
-  let html = '<div class="table-wrap"><table><thead><tr><th>키워드(상품명에 포함되면)</th><th>분류</th><th>세부구분1</th><th>세부구분2</th><th>보정값</th><th></th></tr></thead><tbody>';
+  let html = '<div class="table-wrap"><table><thead><tr><th>키워드(상품명에 포함되면)</th><th>분류</th><th>세부구분1</th><th>세부구분2</th><th>판매보정값</th><th>패티보정값</th><th></th></tr></thead><tbody>';
   masterKeywordRules.forEach(r => {
-    html += `<tr><td>${esc(r.keyword)}</td><td>${esc(r.cat)}</td><td>${esc(r.detail1||'')}</td><td>${esc(r.detail2||'')}</td><td class="num">${r.factor!=null?esc(r.factor):''}</td><td><button class="btn btn-danger btn-sm" onclick="deleteKeywordRule(${escJs(r.keyword)})">삭제</button></td></tr>`;
+    html += `<tr><td>${esc(r.keyword)}</td><td>${esc(r.cat)}</td><td>${esc(r.detail1||'')}</td><td>${esc(r.detail2||'')}</td><td class="num">${r.factor!=null?esc(r.factor):''}</td><td class="num">${r.pfactor!=null?esc(r.pfactor):''}</td><td><button class="btn btn-danger btn-sm" onclick="deleteKeywordRule(${escJs(r.keyword)})">삭제</button></td></tr>`;
   });
   html += '</tbody></table></div>';
   el.innerHTML = html;
@@ -1470,12 +1489,12 @@ function renderMasterTable(filterText) {
     ? entries.filter(e => (e.minorCode+e.minorName+(e.productName||'')+e.majorName+e.midName+e.cat+(e.detail1||'')+(e.detail2||'')).toLowerCase().includes(filterText.toLowerCase()))
     : entries;
 
-  let html = '<thead><tr><th>소분류코드</th><th>소분류명</th><th>상품명</th><th>대분류명</th><th>중분류명</th><th>분류</th><th>세부구분1</th><th>세부구분2</th><th>보정값</th><th>발주품목</th></tr></thead><tbody>';
+  let html = '<thead><tr><th>소분류코드</th><th>소분류명</th><th>상품명</th><th>대분류명</th><th>중분류명</th><th>분류</th><th>세부구분1</th><th>세부구분2</th><th>판매보정값</th><th>패티보정값</th></tr></thead><tbody>';
   if (filtered.length === 0) {
     html += `<tr><td colspan="10"><div class="empty">${entries.length === 0 ? '등록된 코드가 없습니다.' : '검색 결과가 없습니다.'}</div></td></tr>`;
   } else {
     filtered.slice(0, 500).forEach(e => {
-      html += `<tr><td>${esc(e.minorCode)}</td><td>${esc(e.minorName)}</td><td>${esc(e.productName||'')}</td><td>${esc(e.majorName)}</td><td>${esc(e.midName)}</td><td>${esc(e.cat)}</td><td>${esc(e.detail1||'')}</td><td>${esc(e.detail2||'')}</td><td class="num">${e.factor!=null?esc(e.factor):''}</td><td>${esc(e.orderItem||'')}</td></tr>`;
+      html += `<tr><td>${esc(e.minorCode)}</td><td>${esc(e.minorName)}</td><td>${esc(e.productName||'')}</td><td>${esc(e.majorName)}</td><td>${esc(e.midName)}</td><td>${esc(e.cat)}</td><td>${esc(e.detail1||'')}</td><td>${esc(e.detail2||'')}</td><td class="num">${e.factor!=null?esc(e.factor):''}</td><td class="num">${e.pfactor!=null?esc(e.pfactor):''}</td></tr>`;
     });
     if (filtered.length > 500) html += `<tr><td colspan="10" class="note">... 외 ${filtered.length-500}개 (검색으로 좁혀보세요)</td></tr>`;
   }
@@ -1540,9 +1559,9 @@ function buildMasterRows() {
     const codeOverrides = overridesByCode[e.minorCode] || [];
     const nameEntries = codeOverrides.length > 0
       ? codeOverrides
-      : (e.productName ? e.productName.split(' / ').filter(Boolean).map(name => ({ name, cat: e.cat, detail1: e.detail1, detail2: e.detail2, factor: e.factor, orderItem: e.orderItem })) : [{ name: '', cat: e.cat, detail1: e.detail1, detail2: e.detail2, factor: e.factor, orderItem: e.orderItem }]);
+      : (e.productName ? e.productName.split(' / ').filter(Boolean).map(name => ({ name, cat: e.cat, detail1: e.detail1, detail2: e.detail2, factor: e.factor, pfactor: e.pfactor, orderItem: e.orderItem })) : [{ name: '', cat: e.cat, detail1: e.detail1, detail2: e.detail2, factor: e.factor, pfactor: e.pfactor, orderItem: e.orderItem }]);
     nameEntries.forEach(o => {
-      rows.push([e.majorCode, e.majorName, e.midCode, e.midName, e.minorCode, '', '', '', '', o.name, '', o.cat, o.detail1 || '', o.detail2 || '', o.factor != null ? o.factor : '', o.orderItem || '']);
+      rows.push([e.majorCode, e.majorName, e.midCode, e.midName, e.minorCode, '', '', '', '', o.name, '', o.cat, o.detail1 || '', o.detail2 || '', o.factor != null ? o.factor : '', o.pfactor != null ? o.pfactor : '']);
     });
   });
 
@@ -1559,7 +1578,7 @@ function buildMasterRows() {
       const rowKey = (o.productCode||'') + '|' + (o.sideProductCode||'') + '|' + name;
       if (seenOrphanRows.has(rowKey)) return;
       seenOrphanRows.add(rowKey);
-      rows.push([majorCode, majorName, midCode, midName, '', '', o.productCode, o.sideProductCode || '', gubunGuess, name, '', o.cat, o.detail1 || '', o.detail2 || '', o.factor != null ? o.factor : '', o.orderItem || '']);
+      rows.push([majorCode, majorName, midCode, midName, '', '', o.productCode, o.sideProductCode || '', gubunGuess, name, '', o.cat, o.detail1 || '', o.detail2 || '', o.factor != null ? o.factor : '', o.pfactor != null ? o.pfactor : '']);
     });
   });
 
@@ -1571,7 +1590,7 @@ function buildMasterRows() {
     const o = masterProductCodeOverrides[key];
     const ref = lookupOrphanRef(lookups, pc === '*' ? '' : pc, sc);
     const gubunGuess = sc ? '사이드상품' : '';
-    rows.push([ref.majorCode || '', ref.majorName || '', ref.midCode || '', ref.midName || '', '', '', pc === '*' ? '' : pc, sc, gubunGuess, ref.productName || '', '', o.cat || '', o.detail1 || '', o.detail2 || '', o.factor != null ? o.factor : '', o.orderItem || '']);
+    rows.push([ref.majorCode || '', ref.majorName || '', ref.midCode || '', ref.midName || '', '', '', pc === '*' ? '' : pc, sc, gubunGuess, ref.productName || '', '', o.cat || '', o.detail1 || '', o.detail2 || '', o.factor != null ? o.factor : '', o.pfactor != null ? o.pfactor : '']);
   });
 
   return rows;
@@ -1839,14 +1858,19 @@ function downloadMasterFile(btnEl) {
 // 맞춰서(유형 컬럼만 맨 앞에 추가) 눈에 익은 형태로 만든다.
 // A유형 B대분류코드 C대분류명 D중분류코드 E중분류명 F소분류코드 G상품코드 H사이드상품코드
 // I구분1 J구분2 K기준표분류 L세부구분1 M세부구분2 N세부구분보정값
-const COMBINED_HEADER = ['대분류코드','대분류명','중분류코드','중분류명','소분류코드','소분류명','상품코드','사이드상품코드','구분','상품명','매출 분류','기준표 분류','세부구분1','세부구분2','세부구분 보정값','발주품목'];
+const COMBINED_HEADER = ['대분류코드','대분류명','중분류코드','중분류명','소분류코드','소분류명','상품코드','사이드상품코드','구분','상품명','매출 분류','기준표 분류','세부구분1','세부구분2','기준표 분류 보정값','세부구분1보정값'];
 
 const CH_CAT_IDX = COMBINED_HEADER.indexOf('기준표 분류');
-const CH_FACTOR_IDX = COMBINED_HEADER.indexOf('세부구분 보정값');
+const CH_FACTOR_IDX = COMBINED_HEADER.indexOf('기준표 분류 보정값');
+const CH_PATTY_IDX = COMBINED_HEADER.indexOf('세부구분1보정값');
 function clearFactorIfExcluded(row) {
   if (CH_CAT_IDX >= 0 && CH_FACTOR_IDX >= 0 && row[CH_CAT_IDX] === '제외' && row[CH_FACTOR_IDX]) {
     row = row.slice();
     row[CH_FACTOR_IDX] = '';
+  }
+  if (CH_CAT_IDX >= 0 && CH_PATTY_IDX >= 0 && row[CH_CAT_IDX] === '제외' && row[CH_PATTY_IDX]) {
+    row = row.slice();
+    row[CH_PATTY_IDX] = '';
   }
   return row;
 }
@@ -1876,20 +1900,22 @@ async function manualAddCode() {
   const productName = g('mf-productName');
   const detail1 = g('mf-detail1'), detail2 = g('mf-detail2');
   const factor = factorRaw !== '' && !isNaN(Number(factorRaw)) ? Number(factorRaw) : null;
-  const orderItem = g('mf-orderItem');
+  const pfactorRaw = g('mf-pfactor');
+  const pfactor = pfactorRaw !== '' && !isNaN(Number(pfactorRaw)) ? Number(pfactorRaw) : null;
+  const orderItem = '';
   try {
     await withMasterLock(async () => {
-      const newPcOverrides = { ...masterProductCodeOverrides, [key]: { cat, detail1, detail2, factor, orderItem } };
+      const newPcOverrides = { ...masterProductCodeOverrides, [key]: { cat, detail1, detail2, factor, pfactor, orderItem } };
       const newOrphanEntries = masterOrphanEntries.filter(o => !((o.productCode || '') === productCode && (o.sideProductCode || '') === sideProductCode));
-      newOrphanEntries.push({ majorCode: '', majorName: '', midCode: '', midName: '', productCode, sideProductCode, productName, cat, detail1, detail2, factor, orderItem });
-      const newSnapshot = appendToSnapshot(['', '', '', '', '', '', productCode === '*' ? '' : productCode, sideProductCode, '', productName, '', cat, detail1 || '', detail2 || '', factor != null ? factor : '', orderItem || '']);
+      newOrphanEntries.push({ majorCode: '', majorName: '', midCode: '', midName: '', productCode, sideProductCode, productName, cat, detail1, detail2, factor, pfactor, orderItem });
+      const newSnapshot = appendToSnapshot(['', '', '', '', '', '', productCode === '*' ? '' : productCode, sideProductCode, '', productName, '', cat, detail1 || '', detail2 || '', factor != null ? factor : '', pfactor != null ? pfactor : '']);
       await saveMaster(newSnapshot);
     });
   } catch (err) {
     alert('저장 실패: ' + err.message);
     return;
   }
-  ['mf-productCode','mf-sideProductCode','mf-productName','mf-cat','mf-detail1','mf-detail2','mf-factor','mf-orderItem'].forEach(id => document.getElementById(id).value='');
+  ['mf-productCode','mf-sideProductCode','mf-productName','mf-cat','mf-detail1','mf-detail2','mf-factor','mf-pfactor'].forEach(id => document.getElementById(id).value='');
 }
 
 // Master drop zone
@@ -1903,6 +1929,7 @@ setupDropZone('masterDropZone', 'masterFileInput', async (file) => {
     const pcOverrideCount = Object.keys(productCodeOverrides).length;
     // 업로드한 파일의 헤더가 COMBINED_HEADER와 같으면, 저장 전에 "제외" 행의
     // 보정값을 미리 비워둔다(업로드 원본에 실수로 값이 남아있는 경우 대비).
+    if (rawHeader.length === 16 && rawHeader[14] === '세부구분 보정값' && rawHeader[15] === '발주품목') { rawHeader.splice(0, 16, ...COMBINED_HEADER); rawRows.forEach(r => { r[15] = ''; }); } // 예전 열 이름 → 새 열 이름
     const headerMatchesCombined = rawHeader.length === COMBINED_HEADER.length && rawHeader.every((h,i) => h === COMBINED_HEADER[i]);
     const cleanedRows = headerMatchesCombined ? cleanSnapshotRows(rawRows) : rawRows;
     const rawSnapshot = { header: rawHeader, rows: cleanedRows };
@@ -1954,6 +1981,17 @@ setupDropZone('masterDropZone', 'masterFileInput', async (file) => {
 // ==========================================================================
 // 판매건수 집계용 보정 배수 — 기준표 보정값이 있으면 그 값(예: "싸이버거 3개" = 3),
 // 없거나 비정상이면 1. 엑셀의 "보정값 계산"(AD열 = 판매수량 × 보정값)과 같은 로직.
+// ── 두 가지 보정값 ──
+// 판매수량 보정값(기준표 "기준표 분류 보정값") : 분류별 판매수량 = 판매수량 × 이 값 (예: "싸이버거 3개" 세트 = 3, 싸이플렉스버거 = 1)
+// 패티수량 보정값(기준표 "세부구분1보정값")   : 세부구분1(패티 등 원재료) 소진량 = 판매수량 × 이 값 (예: 싸이플렉스버거 = 패티 2장)
+// 패티수량 보정값이 비어 있으면 판매수량 보정값을 그대로 쓴다. 기준표에 패티수량 보정값이 아직 하나도 없던 때(예전 기준표)만
+// 예전 방식(이름에 "싸이플렉스"가 있으면 싸이패티 ×2)을 그대로 따라 이미 저장된 수치와 어긋나지 않게 한다.
+function pattyEffOf(cl, productName) {
+  if (!cl || cl.cat === '제외') return '';
+  if (cl.pfactor != null) return cl.pfactor;
+  const f = qtyMultiplier(cl.factor);
+  return masterHasPatty ? f : f * nameMultiplier(cl.detail1 || '', productName);
+}
 function qtyMultiplier(factor) { const n = Number(factor); return (factor === '' || factor == null || !isFinite(n) || n <= 0) ? 1 : n; }
 function toNum(v) { if (v==='' || v===null || v===undefined) return 0; const n = Number(v); return isNaN(n) ? 0 : n; }
 
@@ -2000,7 +2038,7 @@ function classifyForRow(minorCode, majorName, midName, productName, minorName, p
   // '제외' 상품은 소진량 추적 대상이 아니므로, 어디서 등록했든(상품코드/와일드카드/
   // 키워드 규칙/소분류코드 등) 보정값은 항상 빈 값으로 강제한다 — 그래야 다운로드
   // 파일에도 "제외 상품엔 보정값 없음"이 항상 일관되게 유지된다.
-  if (result.cat === '제외') return { ...result, factor: null };
+  if (result.cat === '제외') return { ...result, factor: null, pfactor: null };
   return result;
 }
 
@@ -2015,7 +2053,7 @@ function classifyForRowInner(minorCode, majorName, midName, productName, minorNa
     const pcOverride = masterProductCodeOverrides[productCode + '|' + pcKeySuffix]
       || (sideProductCode ? null : masterProductCodeOverrides[productCode + '|']); // 구분 정보가 없을 때(예전 호출부)는 기존 방식으로 폴백
     if (pcOverride && pcOverride.cat) {
-      return { cat: pcOverride.cat, detail1: pcOverride.detail1 || '', detail2: pcOverride.detail2 || '', factor: pcOverride.factor ?? null, salesCat: pcOverride.salesCat || '', src: 'pc', srcLabel: `상품코드 ${productCode} 등록` };
+      return { cat: pcOverride.cat, detail1: pcOverride.detail1 || '', detail2: pcOverride.detail2 || '', factor: pcOverride.factor ?? null, pfactor: pcOverride.pfactor ?? null, salesCat: pcOverride.salesCat || '', src: 'pc', srcLabel: `상품코드 ${productCode} 등록` };
     }
   }
   // 0.5) 사이드상품코드 단독 매칭 — 세트 구성품(사이드상품)은 어느 세트에 들어가느냐에
@@ -2025,7 +2063,7 @@ function classifyForRowInner(minorCode, majorName, midName, productName, minorNa
   if (sideProductCode) {
     const scOverride = masterProductCodeOverrides['*|' + sideProductCode];
     if (scOverride && scOverride.cat) {
-      return { cat: scOverride.cat, detail1: scOverride.detail1 || '', detail2: scOverride.detail2 || '', factor: scOverride.factor ?? null, salesCat: scOverride.salesCat || '', src: 'side', srcLabel: `사이드상품코드 ${sideProductCode} 공통 등록` };
+      return { cat: scOverride.cat, detail1: scOverride.detail1 || '', detail2: scOverride.detail2 || '', factor: scOverride.factor ?? null, pfactor: scOverride.pfactor ?? null, salesCat: scOverride.salesCat || '', src: 'side', srcLabel: `사이드상품코드 ${sideProductCode} 공통 등록` };
     }
   }
 
@@ -2039,7 +2077,7 @@ function classifyForRowInner(minorCode, majorName, midName, productName, minorNa
   if (override && override.cat) {
     // 다른 상품코드 행에서 온 이름 일치(예: 4849 단품이 4850 행의 같은 상품명으로 분류)는 간접 분류로 표시
     const borrowed = override.srcPc && productCode && override.srcPc !== productCode;
-    return { cat: override.cat, detail1: override.detail1 || '', detail2: override.detail2 || '', factor: override.factor ?? null, salesCat: override.salesCat || '',
+    return { cat: override.cat, detail1: override.detail1 || '', detail2: override.detail2 || '', factor: override.factor ?? null, pfactor: override.pfactor ?? null, salesCat: override.salesCat || '',
       src: borrowed ? 'name-borrowed' : 'name',
       srcLabel: borrowed ? `상품코드 ${override.srcPc} 행과 소분류(${minorCode})·상품명이 같아 그 분류를 사용` : `소분류 ${minorCode} + 상품명 등록` };
   }
@@ -2051,7 +2089,7 @@ function classifyForRowInner(minorCode, majorName, midName, productName, minorNa
     const nmKey = 'NM:' + (productName || '').trim();
     const orphan = (pcKey && masterOrphanIndex[pcKey]) || masterOrphanIndex[nmKey];
     if (orphan && orphan.cat) {
-      return { cat: orphan.cat, detail1: orphan.detail1 || '', detail2: orphan.detail2 || '', factor: orphan.factor ?? null, salesCat: orphan.salesCat || '', src: 'orphan', srcLabel: '소분류코드 없는 거래 개별 등록' };
+      return { cat: orphan.cat, detail1: orphan.detail1 || '', detail2: orphan.detail2 || '', factor: orphan.factor ?? null, pfactor: orphan.pfactor ?? null, salesCat: orphan.salesCat || '', src: 'orphan', srcLabel: '소분류코드 없는 거래 개별 등록' };
     }
   }
 
@@ -2062,7 +2100,7 @@ function classifyForRowInner(minorCode, majorName, midName, productName, minorNa
   if (productName) {
     for (const rule of masterKeywordRules) {
       if (rule.keyword && productName.includes(rule.keyword)) {
-        return { cat: rule.cat, detail1: rule.detail1 || '', detail2: rule.detail2 || '', factor: rule.factor ?? null, salesCat: '', src: 'keyword', srcLabel: `키워드 규칙 "${rule.keyword}"` };
+        return { cat: rule.cat, detail1: rule.detail1 || '', detail2: rule.detail2 || '', factor: rule.factor ?? null, pfactor: rule.pfactor ?? null, salesCat: '', src: 'keyword', srcLabel: `키워드 규칙 "${rule.keyword}"` };
       }
     }
   }
@@ -2079,10 +2117,10 @@ function classifyForRowInner(minorCode, majorName, midName, productName, minorNa
   // 것만 그 값을 쓰고, 매칭 안 된 상품은 미분류로 남아 이상 목록에서 확인할 수 있다.
   const isReusedBucket = master && (master.majorName === '프로모션' || master.midName === '매장행사' || master.majorName === '옵션' || master.cat === '제외');
   if (master && master.cat && !isReusedBucket) {
-    return { cat: master.cat, detail1: master.detail1 || '', detail2: master.detail2 || '', factor: master.factor ?? null, salesCat: master.salesCat || '', src: 'code', srcLabel: `소분류코드 ${minorCode} 전체 등록${master.productName ? ` (대표 상품: ${master.productName})` : ''}` };
+    return { cat: master.cat, detail1: master.detail1 || '', detail2: master.detail2 || '', factor: master.factor ?? null, pfactor: master.pfactor ?? null, salesCat: master.salesCat || '', src: 'code', srcLabel: `소분류코드 ${minorCode} 전체 등록${master.productName ? ` (대표 상품: ${master.productName})` : ''}` };
   }
   const heuristic = classifyRow(majorName, midName, productName, minorName);
-  return { cat: heuristic.cat, detail1: heuristic.detail || '', detail2: '', factor: null, salesCat: '' };
+  return { cat: heuristic.cat, detail1: heuristic.detail || '', detail2: '', factor: null, pfactor: null, salesCat: '' };
 }
 
 // 발주품목 매칭 — cat/detail과 같은 우선순위로 찾되, 분류와는 독립적으로 조회한다
@@ -2150,10 +2188,10 @@ async function loadDaySums(dates) {
 async function daySumFromStoredExport(date, directSet) {
   const url = await getDownloadURL(exportStorageRef(date));
   const dset = directSet && directSet.size ? directSet : null, T = dsMk(), Dd = dset ? dsMk() : null, PZ = {};
-  let cols, catIdx, d1Idx, fIdx, scIdx, bad = false;
+  let cols, catIdx, d1Idx, fIdx, pIdx, scIdx, bad = false;
   await streamCsvRows(url, header => {
     cols = resolveRawCols(header);
-    catIdx = header.indexOf('분류'); scIdx = header.indexOf('매출분류'); fIdx = header.indexOf('보정값');
+    catIdx = header.indexOf('분류'); scIdx = header.indexOf('매출분류'); fIdx = header.indexOf('보정값'); pIdx = header.indexOf('패티보정값');
     d1Idx = header.indexOf('세부구분1') >= 0 ? header.indexOf('세부구분1') : header.indexOf('세부구분');
     if (cols.storeCode < 0 || cols.qty < 0 || catIdx < 0) bad = true;
   }, r => {
@@ -2169,7 +2207,7 @@ async function daySumFromStoredExport(date, directSet) {
     if (!store || !cat || cat === '제외' || !qty) return;
     const factor = fIdx >= 0 ? r[fIdx] : '';
     const item = d1Idx >= 0 ? String(r[d1Idx] ?? '').trim() : '';
-    const units = item ? qty * consumptionPerSale(item, factor, cols.productName >= 0 ? r[cols.productName] : '', cols.productCode >= 0 ? r[cols.productCode] : '') : 0;
+    const units = item ? qty * consumptionPerSale(item, factor, cols.productName >= 0 ? r[cols.productName] : '', cols.productCode >= 0 ? r[cols.productCode] : '', pIdx >= 0 ? r[pIdx] : undefined) : 0;
     each(o => { o.stores.add(store); o.byCat[cat] = (o.byCat[cat] || 0) + qty * qtyMultiplier(factor); if (item) o.items[item] = (o.items[item] || 0) + units; });
   });
   if (bad) throw new Error('합본 형식 인식 실패');
@@ -2257,14 +2295,16 @@ function nameMultiplier(item, productName) {
   return hit ? hit.mult : 1;
 }
 // 발주품목 item의 판매 1건당 소진량(소진 단위 = 발주 규격의 낱개). 규칙이 없으면 보정값(× 상품명 배수).
-function consumptionPerSale(item, factor, productName, productCode) {
+// pRaw: 합본의 "패티보정값" 칸(또는 pattyEffOf 결과). 있으면 그 값을 쓰고, 없으면(예전 합본) 판매수량 보정값 × 예전 상품명 규칙.
+function consumptionPerSale(item, factor, productName, productCode, pRaw) {
   const rule = CONSUMPTION_RULES[item];
   if (rule) return rule(productName, productCode) * (unitsPerPackOf(item) || 10);
+  if (pRaw !== undefined && pRaw !== null && pRaw !== '' && isFinite(Number(pRaw)) && Number(pRaw) > 0) return Number(pRaw);
   return qtyMultiplier(factor) * nameMultiplier(item, productName);
 }
 function consumptionRuleLabel(item, productName, productCode) {
   const rule = CONSUMPTION_RULES[item];
-  if (!rule) { const m = nameMultiplier(item, productName); return m !== 1 ? `보정값 × ${m}(상품명 규칙)` : ''; }
+  if (!rule) { if (masterHasPatty) return ''; const m = nameMultiplier(item, productName); return m !== 1 ? `보정값 × ${m}(상품명 규칙)` : ''; }
   return `${rule(productName, productCode)}봉 × ${unitsPerPackOf(item) || 10}pc`;
 }
 
@@ -2272,9 +2312,10 @@ function orderItemsForRow(minorCode, majorName, midName, productName, minorName,
   // 엑셀 POS 매출보고와 같은 구조: 발주품목 = 세부구분1(Z열), 소진량 = 판매수량(R) × 보정값(AC).
   // 세부구분2(AA열)와 예전 "발주품목" 필드는 현재 쓰지 않으므로 소진 계산에 넣지 않는다
   // (기준표에 과거 값이 남아 있어도 엑셀과 수치가 어긋나지 않게).
-  const { cat, detail1, factor } = classifyForRow(minorCode, majorName, midName, productName, minorName, productCode, sideProductCode, gubun);
+  const cl0 = classifyForRow(minorCode, majorName, midName, productName, minorName, productCode, sideProductCode, gubun);
+  const { cat, detail1, factor } = cl0;
   if (cat === '제외' || !detail1) return [];
-  return [{ name: detail1, qtyPerUnit: consumptionPerSale(detail1, factor, productName, productCode) }];
+  return [{ name: detail1, qtyPerUnit: consumptionPerSale(detail1, factor, productName, productCode, pattyEffOf(cl0, productName)) }];
 }
 
 function legacyOrderItemForRow(minorCode, productName, productCode) {
@@ -2342,10 +2383,11 @@ async function processRawDailyFiles(fileList) {
     // 덧붙이지 않고 그 자리에서 값만 최신 규칙으로 다시 계산해 덮어쓴다. 예전 형식
     // (매출분류 없는 5컬럼, 또는 그보다 더 예전인 4컬럼)으로 저장된 파일을 올리면,
     // 그 예전 꼬리를 그대로 잘라내고 새 6컬럼으로 교체한다(중복 없이).
-    const NEWEST_TAIL = ['매출분류','분류','세부구분1','세부구분2','사이즈구분','보정값'];
+    const NEWEST_TAIL = ['매출분류','분류','세부구분1','세부구분2','패티보정값','보정값'];
+    const NEWEST_TAIL_OLD = ['매출분류','분류','세부구분1','세부구분2','사이즈구분','보정값']; // 예전 합본: 사이즈구분 칸이 패티보정값으로 바뀜
     const NEW_TAIL = ['분류','세부구분1','세부구분2','사이즈구분','보정값'];
     const OLD_TAIL = ['분류','세부구분','사이즈구분','보정값'];
-    const hasNewestTail = header.length >= 6 && header.slice(-6).join('|') === NEWEST_TAIL.join('|');
+    const hasNewestTail = header.length >= 6 && [NEWEST_TAIL, NEWEST_TAIL_OLD].some(t => header.slice(-6).join('|') === t.join('|'));
     const hasNewTail = !hasNewestTail && header.length >= 5 && header.slice(-5).join('|') === NEW_TAIL.join('|');
     const hasOldTail = !hasNewestTail && !hasNewTail && header.length >= 4 && header.slice(-4).join('|') === OLD_TAIL.join('|');
     const alreadyClassified = hasNewestTail || hasNewTail || hasOldTail;
@@ -2354,7 +2396,7 @@ async function processRawDailyFiles(fileList) {
     const catIdx = hasNewestTail ? header.length - 5 : baseHeader.length + 1; // 매출분류 다음이 분류(기준표 분류) 위치
     const salesCatIdx = catIdx - 1;
     const detail1Idx = catIdx + 1, detail2Idx = catIdx + 2, sizeIdx = catIdx + 3, factorIdx = catIdx + 4;
-    if (!outputHeader) outputHeader = hasNewestTail ? header : [...baseHeader, ...NEWEST_TAIL];
+    if (!outputHeader) outputHeader = hasNewestTail ? header.map((h, i) => i === header.length - 2 ? '패티보정값' : h) : [...baseHeader, ...NEWEST_TAIL];
     const cols = resolveRawCols(baseHeader);
     if (cols.date < 0 || cols.minorCode < 0) {
       throw new Error(`"${file.name}" 파일에서 "매출일자"(일별) 또는 "년월"(월별), 혹은 "소분류코드" 컬럼을 찾을 수 없습니다. 일별/월별상품매출현황(매장별) 원본 파일이 맞는지 확인해주세요.`);
@@ -2385,8 +2427,10 @@ async function processRawDailyFiles(fileList) {
       const gubunVal = cols.gubun >= 0 ? String(r[cols.gubun] ?? '').trim() : '';
       const storeCodeVal = cols.storeCode >= 0 ? String(r[cols.storeCode] ?? '').trim() : '';
       const storeNameVal = cols.storeName >= 0 ? String(r[cols.storeName] ?? '').trim() : '';
-      const { cat, detail1, detail2, factor: masterFactor, salesCat, src, srcLabel } = classifyForRow(minorCodeVal, majorName, midName, productName, minorNameRaw, productCodeVal, sideProductCodeVal, gubunVal);
+      const clRes = classifyForRow(minorCodeVal, majorName, midName, productName, minorNameRaw, productCodeVal, sideProductCodeVal, gubunVal);
+      const { cat, detail1, detail2, factor: masterFactor, salesCat, src, srcLabel } = clRes;
       const { size, factor: guessedFactor } = sizeInfo(productName, minorNameRaw);
+      const patty = pattyEffOf(clRes, productName); // 패티수량 보정값 — 합본의 "패티보정값" 칸에 저장
       // 보정값은 기준표에 명시된 값을 최우선으로 쓰고, 없을 때만 이름 기반 추정치를 쓴다.
       // '제외' 상품은 소진량 추적 대상이 아니므로 보정값을 항상 빈 값으로 둔다.
       const factor = cat === '제외' ? '' : (masterFactor != null ? masterFactor : guessedFactor);
@@ -2445,8 +2489,9 @@ async function processRawDailyFiles(fileList) {
           if (cat && cat !== '제외') {
             if (!categoryQtyByDate[dk]) categoryQtyByDate[dk] = {};
             const cqKey = storeCodeVal + '\u0001' + cat + '\u0001' + (detail1 || '');
-            if (!categoryQtyByDate[dk][cqKey]) categoryQtyByDate[dk][cqKey] = { storeCode: storeCodeVal, storeName: storeNameVal, cat, detail1: detail1 || '', qty: 0 };
+            if (!categoryQtyByDate[dk][cqKey]) categoryQtyByDate[dk][cqKey] = { storeCode: storeCodeVal, storeName: storeNameVal, cat, detail1: detail1 || '', qty: 0, pqty: 0 };
             categoryQtyByDate[dk][cqKey].qty += qtySold * qtyMultiplier(factor);
+            categoryQtyByDate[dk][cqKey].pqty += qtySold * qtyMultiplier(patty);
           }
         }
       }
@@ -2456,12 +2501,12 @@ async function processRawDailyFiles(fileList) {
         const newRow = r.slice();
         if (cols.productName >= 0) newRow[cols.productName] = excelSafe(newRow[cols.productName]);
         newRow[salesCatIdx] = salesCat; newRow[catIdx] = cat; newRow[detail1Idx] = detail1; newRow[detail2Idx] = detail2;
-        newRow[sizeIdx] = size; newRow[factorIdx] = factor;
+        newRow[sizeIdx] = patty; newRow[factorIdx] = factor;
         rowsByDate[dk].push(newRow);
       } else {
         const outRow = r.slice();
         if (cols.productName >= 0) outRow[cols.productName] = excelSafe(outRow[cols.productName]);
-        rowsByDate[dk].push([...outRow, salesCat, cat, detail1, detail2, size, factor]);
+        rowsByDate[dk].push([...outRow, salesCat, cat, detail1, detail2, patty, factor]);
       }
     });
     // 파일명 조회기간(일별: _YYYYMMDD_YYYYMMDD_, 월별: _YYYYMM_YYYYMM_)과 파일 안 날짜 비교
@@ -2915,7 +2960,7 @@ async function exportAllDatesCombinedFile() {
     if (!x.productCode || isAlreadyRegistered(x.productCode, x.sideProductCode, x.productName)) return;
     const c = classifyForRow(x.code, x.majorName, x.midName, x.productName, x.minorName, x.productCode, x.sideProductCode, x.gubun);
     rows.push([x.majorCode, x.majorName, x.midCode, x.midName, x.code, x.minorName, x.productCode, x.sideProductCode, x.gubun, x.productName,
-      c.salesCat || '', c.cat || '', c.detail1 || '', c.detail2 || '', c.factor ?? '', '']);
+      c.salesCat || '', c.cat || '', c.detail1 || '', c.detail2 || '', c.factor ?? '', c.pfactor ?? '']);
   }));
   const dedupedRows = dedupeExactRows(rows);
   sortByProductCode(dedupedRows);
@@ -3176,7 +3221,7 @@ async function exportCombinedFile(date) {
     rows.push([
       x.majorCode, x.majorName, x.midCode, x.midName, x.code, x.minorName,
       x.productCode, x.sideProductCode, x.gubun, x.productName,
-      c.salesCat || '', c.cat || '', c.detail1 || '', c.detail2 || '', c.factor ?? '', '',
+      c.salesCat || '', c.cat || '', c.detail1 || '', c.detail2 || '', c.factor ?? '', c.pfactor ?? '',
     ]);
   });
 
@@ -3251,11 +3296,11 @@ async function applyAnomalyClassificationFile(file, cardId) {
       const newSnapshotRows = [];
       namedOrphans.forEach(o => {
         // COMBINED_HEADER(16열) 순서 그대로 — 예전엔 "매출 분류" 칸이 빠진 15열로 붙어서 이후 칸이 한 칸씩 밀릴 수 있었다.
-        newSnapshotRows.push([o.majorCode||'', o.majorName||'', o.midCode||'', o.midName||'', o.minorCode||'', o.minorName||'', o.productCode||'', o.sideProductCode||'', o.gubun||'', o.productName||'', o.salesCat||'', o.cat||'', o.detail1||'', o.detail2||'', o.factor!=null?o.factor:'', o.orderItem||'']);
+        newSnapshotRows.push([o.majorCode||'', o.majorName||'', o.midCode||'', o.midName||'', o.minorCode||'', o.minorName||'', o.productCode||'', o.sideProductCode||'', o.gubun||'', o.productName||'', o.salesCat||'', o.cat||'', o.detail1||'', o.detail2||'', o.factor!=null?o.factor:'', o.pfactor!=null?o.pfactor:'']);
       });
       Object.keys(filteredMap).forEach(code => {
         const e = filteredMap[code];
-        newSnapshotRows.push([e.majorCode||'', e.majorName||'', e.midCode||'', e.midName||'', code, e.minorName||'', '', '', '', e.productName||e.minorName||'', e.salesCat||'', e.cat||'', e.detail1||'', e.detail2||'', e.factor!=null?e.factor:'', e.orderItem||'']);
+        newSnapshotRows.push([e.majorCode||'', e.majorName||'', e.midCode||'', e.midName||'', code, e.minorName||'', '', '', '', e.productName||e.minorName||'', e.salesCat||'', e.cat||'', e.detail1||'', e.detail2||'', e.factor!=null?e.factor:'', e.pfactor!=null?e.pfactor:'']);
       });
       const baseSnapshot = (masterRawSnapshot && masterRawSnapshot.header && masterRawSnapshot.header.length === COMBINED_HEADER.length && masterRawSnapshot.header.every((h,i)=>h===COMBINED_HEADER[i]))
         ? masterRawSnapshot
@@ -3394,8 +3439,8 @@ function anomalyRowHTML(a, date, idx) {
         <input type="text" id="${formId}-cat" placeholder="분류(버거/피자/치킨/비프/사이드 등)" value="${esc(a.assignedCat)}" style="width:170px">
         <input type="text" id="${formId}-detail1" placeholder="세부구분1">
         <input type="text" id="${formId}-detail2" placeholder="세부구분2">
-        <input type="text" id="${formId}-factor" placeholder="보정값" style="width:60px">
-        <input type="text" id="${formId}-orderItem" placeholder="발주품목">
+        <input type="text" id="${formId}-factor" placeholder="판매보정값" style="width:70px">
+        <input type="text" id="${formId}-pfactor" placeholder="패티보정값" style="width:70px">
         <button class="btn btn-primary btn-sm" onclick="addAnomalyToMaster('${formId}','${a.code}')">저장</button>
       </div>`;
   } else if (a.type === 'name_mismatch') {
@@ -3408,8 +3453,8 @@ function anomalyRowHTML(a, date, idx) {
         <input type="text" id="${formId}-cat" placeholder="분류(버거/피자/치킨/비프/사이드 등)" style="width:170px">
         <input type="text" id="${formId}-detail1" placeholder="세부구분1">
         <input type="text" id="${formId}-detail2" placeholder="세부구분2">
-        <input type="text" id="${formId}-factor" placeholder="보정값" style="width:60px">
-        <input type="text" id="${formId}-orderItem" placeholder="발주품목">
+        <input type="text" id="${formId}-factor" placeholder="판매보정값" style="width:70px">
+        <input type="text" id="${formId}-pfactor" placeholder="패티보정값" style="width:70px">
         <button class="btn btn-primary btn-sm" onclick="addProductOverride('${formId}','${a.code}', ${escJs(a.productName)}, ${escJs(a.productCode || '')})">저장</button>
       </div>`;
   } else if (a.type === 'category_mismatch' || a.type === 'unclassified') {
@@ -3425,8 +3470,8 @@ function anomalyRowHTML(a, date, idx) {
         <input type="text" id="${formId}-cat" placeholder="분류(버거/피자/치킨/비프/사이드 등)" value="${esc(a.assignedCat)}" style="width:170px">
         <input type="text" id="${formId}-detail1" placeholder="세부구분1">
         <input type="text" id="${formId}-detail2" placeholder="세부구분2">
-        <input type="text" id="${formId}-factor" placeholder="보정값" style="width:60px">
-        <input type="text" id="${formId}-orderItem" placeholder="발주품목">
+        <input type="text" id="${formId}-factor" placeholder="판매보정값" style="width:70px">
+        <input type="text" id="${formId}-pfactor" placeholder="패티보정값" style="width:70px">
         <button class="btn btn-primary btn-sm" onclick="addAnomalyToMaster('${formId}','${a.code}')">저장</button>
       </div>`;
   }
@@ -3467,17 +3512,18 @@ async function addAnomalyToMaster(formId, code) {
   const productName = g('-productName');
   const detail1 = g('-detail1'), detail2 = g('-detail2');
   const factor = readFactorInput(g, '-factor');
-  const orderItem = g('-orderItem');
+  const pfactor = readFactorInput(g, '-pfactor');
+  const orderItem = '';
 
   // "소분류코드 전체 등록" 체크 시 — 이 소분류코드에 속한 모든 상품에 공통 적용되는
   // 코드 레벨 등록. 완전히 새로 생긴 코드(재사용 버킷이 아닌 일반 코드)는 이 방식이
   // 가장 간단하고 확실하다 — 상품코드가 계속 바뀌어도 코드 자체로 항상 매칭된다.
   if (wholeCode && code) {
-    const entry = { majorCode, majorName, midCode, midName, minorCode: code, minorName: productName, productName, cat, detail1, detail2, factor, orderItem };
+    const entry = { majorCode, majorName, midCode, midName, minorCode: code, minorName: productName, productName, cat, detail1, detail2, factor, pfactor, orderItem };
     try {
       await withMasterLock(async () => {
         const newMap = { ...masterMap, [code]: entry };
-        const newSnapshot = appendToSnapshot([majorCode, majorName, midCode, midName, code, '', '', '', '', productName, '', cat, detail1 || '', detail2 || '', factor != null ? factor : '', orderItem || '']);
+        const newSnapshot = appendToSnapshot([majorCode, majorName, midCode, midName, code, '', '', '', '', productName, '', cat, detail1 || '', detail2 || '', factor != null ? factor : '', pfactor != null ? pfactor : '']);
         await saveMaster(newSnapshot);
       });
     } catch (err) {
@@ -3496,10 +3542,10 @@ async function addAnomalyToMaster(formId, code) {
   const key = productCode ? (productCode + '|' + sideProductCode) : ('*|' + sideProductCode);
   try {
     await withMasterLock(async () => {
-      const newPcOverrides = { ...masterProductCodeOverrides, [key]: { cat, detail1, detail2, factor, orderItem } };
+      const newPcOverrides = { ...masterProductCodeOverrides, [key]: { cat, detail1, detail2, factor, pfactor, orderItem } };
       const newOrphanEntries = masterOrphanEntries.filter(o => !((o.productCode || '') === productCode && (o.sideProductCode || '') === sideProductCode));
-      newOrphanEntries.push({ majorCode, majorName, midCode, midName, productCode, sideProductCode, productName, cat, detail1, detail2, factor, orderItem });
-      const newSnapshot = appendToSnapshot([majorCode, majorName, midCode, midName, '', '', productCode === '*' ? '' : productCode, sideProductCode, '', productName, '', cat, detail1 || '', detail2 || '', factor != null ? factor : '', orderItem || '']);
+      newOrphanEntries.push({ majorCode, majorName, midCode, midName, productCode, sideProductCode, productName, cat, detail1, detail2, factor, pfactor, orderItem });
+      const newSnapshot = appendToSnapshot([majorCode, majorName, midCode, midName, '', '', productCode === '*' ? '' : productCode, sideProductCode, '', productName, '', cat, detail1 || '', detail2 || '', factor != null ? factor : '', pfactor != null ? pfactor : '']);
       await saveMaster(newSnapshot);
     });
   } catch (err) {
@@ -3518,18 +3564,19 @@ async function addProductOverride(formId, code, productName, productCode) {
   const detail1 = g('-detail1');
   const detail2 = g('-detail2');
   const factor = readFactorInput(g, '-factor');
-  const orderItem = g('-orderItem');
+  const pfactor = readFactorInput(g, '-pfactor');
+  const orderItem = '';
   try {
     if (code) {
       // 정상적으로 소분류코드가 있는 버킷 코드 — "코드|상품명" 단위로 저장
       await withMasterLock(async () => {
-        const newSnapshot = appendToSnapshot(['', '', '', '', code, '', '', '', '', productName, '', cat, detail1 || '', detail2 || '', factor != null ? factor : '', orderItem || '']);
+        const newSnapshot = appendToSnapshot(['', '', '', '', code, '', '', '', '', productName, '', cat, detail1 || '', detail2 || '', factor != null ? factor : '', pfactor != null ? pfactor : '']);
         await saveMaster(newSnapshot);
       });
     } else {
       // 소분류코드 자체가 없는 거래 — 상품코드(없으면 상품명)로 별도 저장
       await withMasterLock(async () => {
-        const newSnapshot = appendToSnapshot(['', '', '', '', '', '', productCode || '', '', '', productName, '', cat, detail1 || '', detail2 || '', factor != null ? factor : '', orderItem || '']);
+        const newSnapshot = appendToSnapshot(['', '', '', '', '', '', productCode || '', '', '', productName, '', cat, detail1 || '', detail2 || '', factor != null ? factor : '', pfactor != null ? pfactor : '']);
         await saveMaster(newSnapshot);
       });
     }
@@ -3702,7 +3749,8 @@ async function reclassifyOneDateSilently(date) {
   const catIdx = header.indexOf('분류');
   const detail1Idx = header.indexOf('세부구분1') >= 0 ? header.indexOf('세부구분1') : header.indexOf('세부구분');
   const detail2Idx = header.indexOf('세부구분2');
-  const sizeIdx = header.indexOf('사이즈구분'), factorIdx = header.indexOf('보정값');
+  const sizeIdx = header.indexOf('패티보정값') >= 0 ? header.indexOf('패티보정값') : header.indexOf('사이즈구분'), factorIdx = header.indexOf('보정값');
+  if (sizeIdx >= 0) header[sizeIdx] = '패티보정값';
   const salesCatIdx = header.indexOf('매출분류');
   if (catIdx < 0 || cols.minorCode < 0) throw new Error('합본 파일 형식을 알아볼 수 없습니다.');
 
@@ -3724,22 +3772,25 @@ async function reclassifyOneDateSilently(date) {
     const gubunVal = cols.gubun >= 0 ? String(r[cols.gubun] ?? '').trim() : '';
     const storeCodeVal = cols.storeCode >= 0 ? String(r[cols.storeCode] ?? '').trim() : '';
     const storeNameVal = cols.storeName >= 0 ? String(r[cols.storeName] ?? '').trim() : '';
-    const { cat, detail1, detail2, factor: masterFactor, salesCat, src, srcLabel } = classifyForRow(minorCodeVal, majorName, midName, productName, minorNameRaw, productCodeVal, sideProductCodeVal, gubunVal);
+    const clRes = classifyForRow(minorCodeVal, majorName, midName, productName, minorNameRaw, productCodeVal, sideProductCodeVal, gubunVal);
+    const { cat, detail1, detail2, factor: masterFactor, salesCat, src, srcLabel } = clRes;
     const { size, factor: guessedFactor } = sizeInfo(productName, minorNameRaw);
     const factor = cat === '제외' ? '' : (masterFactor != null ? masterFactor : guessedFactor);
+    const patty = pattyEffOf(clRes, productName);
     r[catIdx] = cat;
     if (cols.productName >= 0) r[cols.productName] = excelSafe(r[cols.productName]);
     if (salesCatIdx >= 0) r[salesCatIdx] = salesCat;
     if (detail1Idx >= 0) r[detail1Idx] = detail1;
     if (detail2Idx >= 0) r[detail2Idx] = detail2;
-    if (sizeIdx >= 0) r[sizeIdx] = size;
+    if (sizeIdx >= 0) r[sizeIdx] = patty;
     if (factorIdx >= 0) r[factorIdx] = factor;
     if (storeCodeVal && cat && cat !== '제외') {
       const qtySold = cols.qty >= 0 ? toNum(r[cols.qty]) : 0;
       if (qtySold) {
         const cqKey = storeCodeVal + '\u0001' + cat + '\u0001' + (detail1 || '');
-        if (!categoryQtyMap[cqKey]) categoryQtyMap[cqKey] = { storeCode: storeCodeVal, storeName: storeNameVal, cat, detail1: detail1 || '', qty: 0 };
+        if (!categoryQtyMap[cqKey]) categoryQtyMap[cqKey] = { storeCode: storeCodeVal, storeName: storeNameVal, cat, detail1: detail1 || '', qty: 0, pqty: 0 };
         categoryQtyMap[cqKey].qty += qtySold * qtyMultiplier(factor);
+        categoryQtyMap[cqKey].pqty += qtySold * qtyMultiplier(patty);
         addConsumptionRow(consumptionMap, storeCodeVal, storeNameVal, qtySold, orderItemsForRow(minorCodeVal, majorName, midName, productName, minorNameRaw, productCodeVal, sideProductCodeVal, gubunVal));
       }
     }
@@ -3830,7 +3881,8 @@ async function reclassifyAndRedownload(date, btnEl) {
     // 예전(세부구분 1개) 형식으로 저장된 합본을 재분류할 수도 있으니 둘 다 인식한다.
     const detail1Idx = header.indexOf('세부구분1') >= 0 ? header.indexOf('세부구분1') : header.indexOf('세부구분');
     const detail2Idx = header.indexOf('세부구분2'); // 예전 형식이면 -1 (그 경우 세부구분2는 저장 못 함)
-    const sizeIdx = header.indexOf('사이즈구분'), factorIdx = header.indexOf('보정값');
+    const sizeIdx = header.indexOf('패티보정값') >= 0 ? header.indexOf('패티보정값') : header.indexOf('사이즈구분'), factorIdx = header.indexOf('보정값');
+    if (sizeIdx >= 0) header[sizeIdx] = '패티보정값';
     const salesCatIdx = header.indexOf('매출분류'); // 예전 형식이면 -1 (그 경우 매출분류는 저장 못 함)
     if (catIdx < 0 || cols.minorCode < 0) throw new Error('합본 파일 형식을 알아볼 수 없습니다.');
 
@@ -3850,16 +3902,18 @@ async function reclassifyAndRedownload(date, btnEl) {
       const sideProductCodeVal = cols.sideProductCode >= 0 ? normCode(r[cols.sideProductCode]) : '';
       const productName = MASTER_NAME_FORCE[(cols.productCode >= 0 ? normCode(r[cols.productCode]) : '') + '|' + (cols.sideProductCode >= 0 ? normCode(r[cols.sideProductCode]) : '')] || (cols.productName >= 0 ? String(r[cols.productName] ?? '') : ''); // POS 상품관리 기준 이름으로 통일
       const gubunVal = cols.gubun >= 0 ? String(r[cols.gubun] ?? '').trim() : '';
-      const { cat, detail1, detail2, factor: masterFactor, salesCat, src, srcLabel } = classifyForRow(minorCodeVal, majorName, midName, productName, minorNameRaw, productCodeVal, sideProductCodeVal, gubunVal);
+      const clRes = classifyForRow(minorCodeVal, majorName, midName, productName, minorNameRaw, productCodeVal, sideProductCodeVal, gubunVal);
+      const { cat, detail1, detail2, factor: masterFactor, salesCat, src, srcLabel } = clRes;
       const { size, factor: guessedFactor } = sizeInfo(productName, minorNameRaw);
       // '제외' 상품은 소진량 추적 대상이 아니므로 보정값을 항상 빈 값으로 둔다.
       const factor = cat === '제외' ? '' : (masterFactor != null ? masterFactor : guessedFactor);
+      const patty = pattyEffOf(clRes, productName);
       r[catIdx] = cat;
       if (cols.productName >= 0) r[cols.productName] = excelSafe(r[cols.productName]);
       if (salesCatIdx >= 0) r[salesCatIdx] = salesCat;
       if (detail1Idx >= 0) r[detail1Idx] = detail1;
       if (detail2Idx >= 0) r[detail2Idx] = detail2;
-      if (sizeIdx >= 0) r[sizeIdx] = size;
+      if (sizeIdx >= 0) r[sizeIdx] = patty;
       if (factorIdx >= 0) r[factorIdx] = factor;
       const storeCodeVal = cols.storeCode >= 0 ? String(r[cols.storeCode] ?? '').trim() : '';
       const storeNameVal = cols.storeName >= 0 ? String(r[cols.storeName] ?? '').trim() : '';
@@ -3867,8 +3921,9 @@ async function reclassifyAndRedownload(date, btnEl) {
         const qtySold = cols.qty >= 0 ? toNum(r[cols.qty]) : 0;
         if (qtySold) {
           const cqKey = storeCodeVal + '\u0001' + cat + '\u0001' + (detail1 || '');
-          if (!categoryQtyMap[cqKey]) categoryQtyMap[cqKey] = { storeCode: storeCodeVal, storeName: storeNameVal, cat, detail1: detail1 || '', qty: 0 };
+          if (!categoryQtyMap[cqKey]) categoryQtyMap[cqKey] = { storeCode: storeCodeVal, storeName: storeNameVal, cat, detail1: detail1 || '', qty: 0, pqty: 0 };
           categoryQtyMap[cqKey].qty += qtySold * qtyMultiplier(factor);
+          categoryQtyMap[cqKey].pqty += qtySold * qtyMultiplier(patty);
           addConsumptionRow(consumptionMap, storeCodeVal, storeNameVal, qtySold, orderItemsForRow(minorCodeVal, majorName, midName, productName, minorNameRaw, productCodeVal, sideProductCodeVal, gubunVal));
         }
       }
@@ -4073,14 +4128,14 @@ async function viewHistoryDetail(date) {
 // 금방 넘겼다. 이제 날짜당 쓰기·읽기 몇 회.
 async function saveCatQtyForDate(date, entries) {
   const names = {}; const rows = [];
-  entries.forEach(e => { if (e.storeName) names[e.storeCode] = e.storeName; rows.push([e.storeCode, e.cat, e.detail1 || '', Math.round(e.qty * 1000) / 1000]); });
-  const ok = await storageSetLarge('catqtyd_' + date, JSON.stringify({ v: 2, date, names, rows }));
+  entries.forEach(e => { if (e.storeName) names[e.storeCode] = e.storeName; rows.push([e.storeCode, e.cat, e.detail1 || '', Math.round(e.qty * 1000) / 1000, Math.round((e.pqty != null ? e.pqty : e.qty) * 1000) / 1000]); });
+  const ok = await storageSetLarge('catqtyd_' + date, JSON.stringify({ v: 3, date, names, rows }));
   if (!ok) throw new Error('분류 수량 저장 실패');
 }
 async function loadCatQtyCompact(date) {
   const raw = await storageGetLarge('catqtyd_' + date);
   if (!raw) return null;
-  try { const o = JSON.parse(raw); if (!o.rows) return null; return o.rows.map(([storeCode, cat, detail1, qty]) => ({ storeCode, storeName: o.names?.[storeCode] || '', cat, detail1, qty })); } catch (e) { return null; }
+  try { const o = JSON.parse(raw); if (!o.rows) return null; return o.rows.map(([storeCode, cat, detail1, qty, pqty]) => ({ storeCode, storeName: o.names?.[storeCode] || '', cat, detail1, qty, pqty: pqty != null ? pqty : qty })); } catch (e) { return null; }
 }
 
 // 매장별로 나뉘어 저장된 catqty 문서를 특정 날짜 기준으로 전부 지운다.
@@ -6000,13 +6055,13 @@ async function checkSoldDetail() {
 let soldBackfillRunning = false, soldBackfillDone = false;
 async function consumptionFromStoredExport(date) {
   const url = await getDownloadURL(exportStorageRef(date));
-  let cols, catIdx, d1Idx, fIdx, bad = false;
+  let cols, catIdx, d1Idx, fIdx, pIdx, bad = false;
   const map = {};
   await streamCsvRows(url, header => {
     cols = resolveRawCols(header);
     catIdx = header.indexOf('분류');
     d1Idx = header.indexOf('세부구분1') >= 0 ? header.indexOf('세부구분1') : header.indexOf('세부구분');
-    fIdx = header.indexOf('보정값');
+    fIdx = header.indexOf('보정값'); pIdx = header.indexOf('패티보정값');
     if (cols.storeCode < 0 || cols.qty < 0 || d1Idx < 0) bad = true;
   }, r => {
     if (bad) return;
@@ -6018,7 +6073,7 @@ async function consumptionFromStoredExport(date) {
     if (!storeCode || !item || cat === '제외' || !qty) return;
     const key = storeCode + '|' + item;
     if (!map[key]) map[key] = { storeCode, storeName: cols.storeName >= 0 ? String(r[cols.storeName] ?? '').trim() : '', orderItem: item, qty: 0 };
-    map[key].qty += qty * consumptionPerSale(item, fIdx >= 0 ? r[fIdx] : '', cols.productName >= 0 ? r[cols.productName] : '', cols.productCode >= 0 ? r[cols.productCode] : '');
+    map[key].qty += qty * consumptionPerSale(item, fIdx >= 0 ? r[fIdx] : '', cols.productName >= 0 ? r[cols.productName] : '', cols.productCode >= 0 ? r[cols.productCode] : '', pIdx >= 0 ? r[pIdx] : undefined);
   });
   if (bad) throw new Error('합본 형식 인식 실패');
   return map;
@@ -6543,9 +6598,9 @@ async function measureLaunch(id) {
     //  · 제외 키워드가 상품명·세트명에 있으면 뺀다.
     const scanDay = async (d, onHit) => {
       let url; try { url = await getDownloadURL(exportStorageRef(d)); } catch (e) { return false; }
-      let cols, catI, d1I, fI, gI;
+      let cols, catI, d1I, fI, pI, gI;
       const parentName = new Map(); const cand = [];
-      await streamCsvRows(url, h => { cols = resolveRawCols(h); catI = h.indexOf('분류'); d1I = h.indexOf('세부구분1') >= 0 ? h.indexOf('세부구분1') : h.indexOf('세부구분'); fI = h.indexOf('보정값'); gI = cols.gubun; }, r => {
+      await streamCsvRows(url, h => { cols = resolveRawCols(h); catI = h.indexOf('분류'); d1I = h.indexOf('세부구분1') >= 0 ? h.indexOf('세부구분1') : h.indexOf('세부구분'); fI = h.indexOf('보정값'); pI = h.indexOf('패티보정값'); gI = cols.gubun; }, r => {
         const pc = cols.productCode >= 0 ? normCode(r[cols.productCode]) : '';
         const name = String(r[cols.productName] ?? '');
         const gb = gI >= 0 ? String(r[gI] ?? '').trim() : '';
@@ -6554,7 +6609,7 @@ async function measureLaunch(id) {
         if (!p.items.includes(item) || (catI >= 0 && r[catI] === '제외')) return;
         const store = String(r[cols.storeCode] ?? '').trim(); if (!isActiveStore(store)) return;
         const q = toNum(r[cols.qty]); if (!q) return;
-        cand.push({ pc, gb, name, item, c: q * consumptionPerSale(item, fI >= 0 ? r[fI] : '', name, pc) });
+        cand.push({ pc, gb, name, item, c: q * consumptionPerSale(item, fI >= 0 ? r[fI] : '', name, pc, pI >= 0 ? r[pI] : undefined) });
       });
       cand.forEach(x => {
         const nk = x.name.replace(/\s/g, ''), pk = (x.gb === '사이드상품' ? (parentName.get(x.pc) || '') : '').replace(/\s/g, '');
@@ -6741,16 +6796,16 @@ async function findMissingMenus() {
   st.innerHTML = '<span class="pill pill-neutral">합본 읽는 중...</span>';
   try {
     const url = await getDownloadURL(exportStorageRef(date));
-    let cols, catI, d1I, fI; const parentName = new Map(); const rows = [];
+    let cols, catI, d1I, fI, pI; const parentName = new Map(); const rows = [];
     let mappedQty = 0;
-    await streamCsvRows(url, h => { cols = resolveRawCols(h); catI = h.indexOf('분류'); d1I = h.indexOf('세부구분1') >= 0 ? h.indexOf('세부구분1') : h.indexOf('세부구분'); fI = h.indexOf('보정값'); }, r => {
+    await streamCsvRows(url, h => { cols = resolveRawCols(h); catI = h.indexOf('분류'); d1I = h.indexOf('세부구분1') >= 0 ? h.indexOf('세부구분1') : h.indexOf('세부구분'); fI = h.indexOf('보정값'); pI = h.indexOf('패티보정값'); }, r => {
       const pc = cols.productCode >= 0 ? normCode(r[cols.productCode]) : '';
       const gb = cols.gubun >= 0 ? String(r[cols.gubun] ?? '').trim() : '';
       const name = String(r[cols.productName] ?? '');
       if (gb === '사이드모상품' && pc && !parentName.has(pc)) parentName.set(pc, name);
       const q = toNum(r[cols.qty]); if (!q) return;
       const d1 = d1I >= 0 ? String(r[d1I] ?? '').trim() : '', cat = catI >= 0 ? String(r[catI] ?? '').trim() : '';
-      if (d1 === item && cat !== '제외') { mappedQty += q * consumptionPerSale(item, fI >= 0 ? r[fI] : '', name, pc); return; }
+      if (d1 === item && cat !== '제외') { mappedQty += q * consumptionPerSale(item, fI >= 0 ? r[fI] : '', name, pc, pI >= 0 ? r[pI] : undefined); return; }
       rows.push({ pc, side: cols.sideProductCode >= 0 ? normCode(r[cols.sideProductCode]) : '', gb, name, d1, cat, q, store: String(r[cols.storeCode] ?? '').trim() });
     });
     const agg = new Map();
@@ -7879,7 +7934,7 @@ function ipParseCodes(text) { return [...new Set(String(text || '').split(/[^0-9
 function ipFold(acc, r) { // r: {pc, gubun, qty, revenue, store, cat, detail1, factor, name, code}
   if (!acc.codes.has(r.pc)) return;
   if (r.gubun === '사이드상품') {
-    if (r.cat && r.cat !== '제외' && r.detail1 && r.qty) acc.items[r.detail1] = (acc.items[r.detail1] || 0) + r.qty * consumptionPerSale(r.detail1, r.factor, r.name, r.code);
+    if (r.cat && r.cat !== '제외' && r.detail1 && r.qty) acc.items[r.detail1] = (acc.items[r.detail1] || 0) + r.qty * consumptionPerSale(r.detail1, r.factor, r.name, r.code, r.patty);
   } else { acc.sets += r.qty; acc.rev += r.revenue; if (r.qty && r.store) acc.stores.add(r.store); }
 }
 function ipFinish(acc) { const r1 = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 10) / 10])); return { sets: Math.round(acc.sets), rev: Math.round(acc.rev), stores: acc.stores.size, items: r1(acc.items) }; }
@@ -7892,9 +7947,9 @@ async function loadIpSum(p) {
 async function ipDayFromStoredExport(date, codes) {
   const url = await getDownloadURL(exportStorageRef(date));
   const acc = { codes, sets: 0, rev: 0, stores: new Set(), items: {} };
-  let cols, catIdx, d1Idx, fIdx, bad = false;
+  let cols, catIdx, d1Idx, fIdx, pIdx2, bad = false;
   await streamCsvRows(url, header => {
-    cols = resolveRawCols(header); catIdx = header.indexOf('분류'); fIdx = header.indexOf('보정값');
+    cols = resolveRawCols(header); catIdx = header.indexOf('분류'); fIdx = header.indexOf('보정값'); pIdx2 = header.indexOf('패티보정값');
     d1Idx = header.indexOf('세부구분1') >= 0 ? header.indexOf('세부구분1') : header.indexOf('세부구분');
     if (cols.productCode < 0 || cols.qty < 0) bad = true;
   }, r => {
@@ -7904,7 +7959,7 @@ async function ipDayFromStoredExport(date, codes) {
     ipFold(acc, { pc, gubun: cols.gubun >= 0 ? String(r[cols.gubun] ?? '').trim() : '', qty: toNum(r[cols.qty]),
       revenue: cols.realSales3 >= 0 ? toNum(r[cols.realSales3]) : (cols.totalSales >= 0 ? toNum(r[cols.totalSales]) : 0),
       store: cols.storeCode >= 0 ? String(r[cols.storeCode] ?? '').trim() : '', cat: catIdx >= 0 ? String(r[catIdx] ?? '').trim() : '',
-      detail1: d1Idx >= 0 ? String(r[d1Idx] ?? '').trim() : '', factor: fIdx >= 0 ? r[fIdx] : '', name: cols.productName >= 0 ? r[cols.productName] : '', code: pc });
+      detail1: d1Idx >= 0 ? String(r[d1Idx] ?? '').trim() : '', factor: fIdx >= 0 ? r[fIdx] : '', patty: pIdx2 >= 0 ? r[pIdx2] : undefined, name: cols.productName >= 0 ? r[cols.productName] : '', code: pc });
   });
   if (bad) throw new Error('합본 형식 인식 실패');
   return ipFinish(acc);
@@ -9585,15 +9640,15 @@ function beefTrackCompute(dates, byDate, info, log, revBy) {
     const agg = {}, rv = revBy && revBy[d];
     if (rv) out.revDays = (out.revDays || 0) + 1;
     ents.forEach(e => {
-      const code = alias[e.storeCode] || e.storeCode, q = Number(e.qty) || 0, isB = e.cat === '비프', sub = (e.detail1 || '').trim() || '(미분류)';
+      const code = alias[e.storeCode] || e.storeCode, q = Number(e.qty) || 0, pq = e.pqty != null ? (Number(e.pqty) || 0) : q, isB = e.cat === '비프', sub = (e.detail1 || '').trim() || '(미분류)';
       if (!IM[code]) {
         const u = out.unknown[code] || (out.unknown[code] = { code, name: e.storeName || '', dates: new Set(), beef: 0, qty: 0 });
         u.qty += q; if (!u.name) u.name = e.storeName || '';
-        if (isB) { u.beef += q; u.dates.add(d); const x = xu[d + '|' + code] || (xu[d + '|' + code] = { date: d, code, name: e.storeName || '', team: '가맹점현황 없음', ac: '', launch: '', pizzaCode: '', seg: '가맹점', kind: '가맹점현황 없음', qty: 0, subs: {} }); x.qty += q; x.subs[sub] = (x.subs[sub] || 0) + q; out.subs.add(sub); }
+        if (isB) { u.beef += q; u.dates.add(d); const x = xu[d + '|' + code] || (xu[d + '|' + code] = { date: d, code, name: e.storeName || '', team: '가맹점현황 없음', ac: '', launch: '', pizzaCode: '', seg: '가맹점', kind: '가맹점현황 없음', qty: 0, subs: {} }); x.qty += q; x.subs[sub] = (x.subs[sub] || 0) + pq; out.subs.add(sub); }
         return;
       }
       const a = agg[code] || (agg[code] = { tot: 0, bf: 0, subs: {}, rev: 0, brev: 0 }); a.tot += q;
-      if (isB) { a.bf += q; a.subs[sub] = (a.subs[sub] || 0) + q; out.subs.add(sub); }
+      if (isB) { a.bf += q; a.subs[sub] = (a.subs[sub] || 0) + pq; out.subs.add(sub); }
     });
     if (rv) Object.entries(rv).forEach(([c0, x]) => { const code = alias[c0] || c0; if (!IM[code]) return; const a = agg[code] || (agg[code] = { tot: 0, bf: 0, subs: {}, rev: 0, brev: 0 }); a.rev += x[0] / 1.1; a.brev += (x[3] || 0) / 1.1; });
     const day = out.days[d] = {};
@@ -9643,7 +9698,7 @@ function bfSegCard(c, seg) {
   const w = {}; c.dates.forEach(d => { const k = addDaysStr(d, -((dowOf(d) + 6) % 7)); (w[k] = w[k] || []).push(c.days[d][seg]); });
   const wk = Object.keys(w).sort().map(k => row(`주 ${k.slice(5)}~ (${w[k].length}일)`, bfSum(w[k], K)));
   const dy = c.dates.map(d => { const r = c.days[d][seg]; return row(`${d.slice(5)}(${DOW_KO[dowOf(d)]})${r.newly ? ` +${r.newly}` : ''}`, bfSum([r], K)); });
-  return `<div class="card"><h2>${seg} 비프 판매현황 ${seg === '가맹점' ? '<span class="note">(기준)</span>' : ''}</h2><div class="note">취급점·영업점·비프 판매점은 구간 마지막 날 기준 · 점일 = 판매량 ÷ 영업점(또는 판매점)일 합 · 수량은 판매수량 × 보정값 · P.mix = 비프매출(매출분류 "비프") ÷ 취급점 총매출(부가세 제외)</div>${tbTable(head, [tot0(all, row), ...wk, ...dy], 1)}</div>`;
+  return `<div class="card"><h2>${seg} 비프 판매현황 ${seg === '가맹점' ? '<span class="note">(기준)</span>' : ''}</h2><div class="note">취급점·영업점·비프 판매점은 구간 마지막 날 기준 · 점일 = 판매량 ÷ 영업점(또는 판매점)일 합 · 비프 판매량 = 판매수량 × 판매수량 보정값 · 패티 종류별 열 = 패티수량(판매수량 × 세부구분1보정값, 예: 더블스매쉬버거 1판매 = 비프패티 2) · P.mix = 비프매출(매출분류 "비프") ÷ 취급점 총매출(부가세 제외)</div>${tbTable(head, [tot0(all, row), ...wk, ...dy], 1)}</div>`;
   function tot0(a, f) { return f(`<strong>기간 합계(${a.n}일)</strong>`, a); }
 }
 function bfStoreCard(c, seg) {
