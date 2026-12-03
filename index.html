@@ -326,6 +326,17 @@
       <input type="file" id="chanFileInput" accept=".xlsx,.xls,.csv" multiple style="display:none;">
       <div id="chanStatus" style="margin-top:8px;"></div>
     </div>
+    <div class="card">
+      <h2>시간대별(내점·포장·배달) 매출 파일 합치기</h2>
+      <div class="card-sub">POS "시간대별 매출" 파일(1행 매출일자·매장코드·매장명·0시~1시 … 23시~24시, 시간대마다 총매출액·실매출액·영수건수)을 <strong>내점·포장·배달 3개</strong> 올리면 일자별·매장별로 하나로 합칩니다. 채널은 파일명의 내점·포장·배달로 알아보고, 파일명에 없으면 파일명 끝 조회 시각 순서(내점→포장→배달)로 추정하며 아래에서 바꿀 수 있습니다. <strong>매출 = 실매출액, TC = 영수건수</strong>입니다.</div>
+      <div class="drop-zone" id="hrDropZone" style="margin-top:10px;">
+        <div class="dz-icon">🕐</div>
+        <div class="dz-text">시간대별 매출 파일(내점/포장/배달) 3개를 여기로 드래그하거나 클릭</div>
+        <div class="dz-hint">.xlsx / .xls / .csv · 처리 후 "시간대 현황 저장"(서버 보관) 또는 "템플릿 양식으로 다운로드" · 저장한 날짜는 ③ 이력에서 재분류·다운로드, ⑤ 데이터 추출에서 기간 추출</div>
+      </div>
+      <input type="file" id="hrFileInput" accept=".xlsx,.xls,.csv" multiple style="display:none;">
+      <div id="hrStatus" style="margin-top:8px;"></div>
+    </div>
 </section>
 
   <!-- ===================== TAB 3: 이력 ===================== -->
@@ -368,11 +379,24 @@
       <div class="toolbar" style="gap:8px; margin-bottom:8px; flex-wrap:wrap;">
         <div id="chanHistMonths" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
         <button class="btn btn-ghost btn-sm" onclick="renderChanHistory(true)">🔄 새로고침</button>
-        <button class="btn btn-ghost btn-sm" onclick="downloadChanSaved(chanHistMonth)">📥 이 달 다운로드</button>
-        <button class="btn btn-ghost btn-sm" onclick="reclassChanDates(chanHistMonth)">♻ 이 달 재분류</button>
+        <button class="btn btn-ghost btn-sm" onclick="downloadChanSaved('')">📥 이 달 다운로드</button>
+        <button class="btn btn-ghost btn-sm" onclick="reclassChanDates('')">♻ 이 달 재분류</button>
       </div>
       <div id="chanHistNote" class="note" style="margin-bottom:6px;"></div>
       <div class="table-wrap"><table id="chanHistTable"><thead></thead><tbody></tbody></table></div>
+    </div>
+
+    <div class="card">
+      <h2>시간대별(내점·포장·배달) 매출 저장 이력</h2>
+      <div class="card-sub">② 일별 대조에서 "시간대 현황 저장"한 날짜 목록입니다. "재분류"는 저장된 시간대별 매출·TC는 그대로 두고, E점포코드·피자점포코드·매장명을 지금 가맹점현황(⑧)으로 다시 붙입니다. 다운로드는 템플릿 양식(일자·E점포코드·피자점포코드·매장명·시간대 0~23 + 24=합계 · 내점/포장/배달 매출·TC)입니다.</div>
+      <div class="toolbar" style="gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+        <div id="hrHistMonths" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
+        <button class="btn btn-ghost btn-sm" onclick="renderHrHistory(true)">🔄 새로고침</button>
+        <button class="btn btn-ghost btn-sm" onclick="downloadHourlySaved('')">📥 이 달 다운로드</button>
+        <button class="btn btn-ghost btn-sm" onclick="reclassHourly('')">♻ 이 달 재분류</button>
+      </div>
+      <div id="hrHistNote" class="note" style="margin-bottom:6px;"></div>
+      <div class="table-wrap"><table id="hrHistTable"><thead></thead><tbody></tbody></table></div>
     </div>
 
     <div id="historyDetail"></div>
@@ -590,6 +614,18 @@
       <div class="status-line" id="chanExStatus" style="margin-top:8px;"></div>
     </div>
     <div class="card">
+      <h2>매장별 일자별 시간대(내점·포장·배달) 매출·TC 추출</h2>
+      <div class="card-sub">② 일별 대조에서 "시간대 현황 저장"한 날짜를 기간으로 묶어 템플릿 양식(일자·E점포코드·피자점포코드·매장명·시간대 0~23, 24=합계 · 내점/포장/배달 매출·TC)으로 내려받습니다. 하루 약 3만 6천 행이라 30만 행(약 8일)을 넘으면 CSV로 내려받습니다.</div>
+      <div class="note" id="hrSavedInfo" style="margin-top:6px;"></div>
+      <div class="toolbar" style="gap:8px; margin-top:8px; flex-wrap:wrap;">
+        <input type="date" id="hrExStart" class="search-input" style="flex:none;"> ~ <input type="date" id="hrExEnd" class="search-input" style="flex:none;">
+        <label style="font-size:12px; display:flex; align-items:center; gap:4px;"><input type="checkbox" id="hrExActive" autocomplete="off"> 가맹점현황 매장만</label>
+        <label style="font-size:12px; display:flex; align-items:center; gap:4px;"><input type="checkbox" id="hrExNoDirect" autocomplete="off"> 직영점 제외</label>
+        <button class="btn btn-primary btn-sm" onclick="downloadHourlyExtract()">📥 시간대 현황 추출</button>
+      </div>
+      <div class="status-line" id="hrExStatus" style="margin-top:8px;"></div>
+    </div>
+    <div class="card">
       <h2>일자별 가맹점 실제 판매(소진) 추출 — 발주품목 기준</h2>
       <div class="card-sub">판매 소진 원장에서 매장 × 날짜별 발주품목 판매량을 뽑습니다(판매수량 × 패티수량 보정값[세부구분1보정값], 뼈치킨은 한마리·반반 2봉 / 반마리·기타 1봉 규칙). 품목마다 시트 1장(행 = 매장, 열 = 날짜) + 전국 일자별 합계 시트가 만들어집니다. 휴무(그날 판매 기록 없음)는 빈칸, 영업했지만 판매 0이면 0으로 구분합니다.</div>
       <div class="toolbar" style="gap:8px; flex-wrap:wrap; margin-top:10px;">
@@ -639,6 +675,19 @@ E09653 밀양중앙점</textarea>
       <div class="status-line" id="bfStatus" style="margin:8px 0;"></div>
     </div>
     <div id="bfWrap"></div>
+    <div class="card" id="pxCard" style="margin-top:12px;">
+      <h2 style="margin:0 0 4px;">상품코드별 판매 가맹점 추출</h2>
+      <div class="note">입력한 상품코드를 기간 중 판매한 가맹점을 매장별로 뽑습니다(저장된 일별 합본을 날짜별로 읽음). 엑셀: 판매실적(수량) + 판매현황(O/X) — 가맹점 기준, 직영 제외. 수량은 상품코드가 일치하는 행 기준이며, 세트 구성품 포함 수량은 둘째 시트에 따로 넣습니다.</div>
+      <div class="toolbar" style="gap:8px; flex-wrap:wrap; margin-top:8px;">
+        <label style="font-size:13px;">기간 <input type="date" id="pxStart" class="search-input" style="flex:none;"> ~ <input type="date" id="pxEnd" class="search-input" style="flex:none;"></label>
+        <button class="btn btn-primary btn-sm" onclick="runProductStores()">🔎 추출·엑셀 다운로드</button>
+      </div>
+      <textarea id="pxCodes" style="width:100%; height:80px; margin-top:6px; font-family:monospace; font-size:12px;" placeholder="한 줄에 &quot;상품코드 상품명&quot;">0000000002634 싸이버거
+0000000002662 통새우버거
+0000000002674 불고기버거
+0000000004577 후라이드치킨(순살)</textarea>
+      <div class="status-line" id="pxStatus" style="margin:8px 0;"></div>
+    </div>
 
 </section>
 
@@ -1109,8 +1158,8 @@ function unwrapDoc(data) {
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     if (btn.dataset.tab === 'trend') setTimeout(() => { try { initTrendTab(); } catch (e) { /* 아직 준비 전 */ } }, 0);
-    if (btn.dataset.tab === 'history') setTimeout(() => { try { renderChanHistory(true); } catch (e) { /* 무시 */ } }, 0);
-    if (btn.dataset.tab === 'extract') setTimeout(() => { try { extractFilterInit(); } catch (e) { /* 기준표 준비 전 */ } try { initPizzaTab(); } catch (e) { /* 아직 준비 전 */ } }, 0);
+    if (btn.dataset.tab === 'history') setTimeout(() => { try { renderChanHistory(true); } catch (e) { /* 무시 */ } try { renderHrHistory(true); } catch (e) { /* 무시 */ } }, 0);
+    if (btn.dataset.tab === 'extract') setTimeout(() => { try { extractFilterInit(); } catch (e) { /* 기준표 준비 전 */ } try { renderHrSavedInfo(); } catch (e) { /* 무시 */ } try { initPizzaTab(); } catch (e) { /* 아직 준비 전 */ } }, 0);
     if (btn.dataset.tab === 'storeinfo') setTimeout(() => { try { renderStoreInfoLog(); renderStoreInfoMatrix(); } catch (e) { /* 아직 준비 전 */ } }, 0);
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
@@ -4042,6 +4091,7 @@ function renderHistoryTab() {
   renderTrendChart();
   renderHistoryTable();
   try { renderChanHistory(); } catch (e) { /* 채널 이력 표시 실패는 무시 */ }
+  try { renderHrHistory(); } catch (e) { /* 시간대 이력 표시 실패는 무시 */ }
 }
 
 function renderTrendChart() {
@@ -5363,6 +5413,7 @@ async function handleOrderDataFile(file) {
 }
 setupDropZone('snapDropZone', 'snapFileInput', handleSnapshotFile);
 setupMultiDropZone('chanDropZone', 'chanFileInput', files => handleChannelFiles([...files]));
+setupMultiDropZone('hrDropZone', 'hrFileInput', files => handleHourlyFiles([...files]));
 setupMultiDropZone('orderDataDropZone', 'orderDataFileInput', async files => {
   const list = [...files]; // 입력칸 초기화 전에 목록을 복사
   for (const f of list) await handleOrderDataFile(f);
@@ -7031,6 +7082,7 @@ async function reclassChanDate(d) {
   return true;
 }
 async function reclassChanDates(scope) {
+  if (!scope) scope = chanHistMonth;
   if (!masterRowsForExport().length) { alert('기준표가 없습니다. ① 탭에서 먼저 올려주세요.'); return; }
   const all = (await loadChannelDates()).slice().sort(), dates = scope.length === 10 ? [scope] : all.filter(d => d.startsWith(scope));
   if (!dates.length) { alert('대상 날짜가 없습니다.'); return; }
@@ -7045,6 +7097,7 @@ async function reclassChanDates(scope) {
 }
 // 저장된 채널별 수량 내려받기: 하루 또는 한 달(scope = 'YYYY-MM-DD' | 'YYYY-MM')
 async function downloadChanSaved(scope) {
+  if (!scope) scope = chanHistMonth; // 빈 값 = 지금 보는 달
   const note = document.getElementById('chanHistNote');
   const all = (await loadChannelDates()).slice().sort(), dates = scope.length === 10 ? [scope] : all.filter(d => d.startsWith(scope));
   if (!dates.length) { alert('저장된 날짜가 없습니다.'); return; }
@@ -7096,6 +7149,281 @@ async function renderChannelSavedInfo() {
   const f = document.getElementById('chanExStart'), t = document.getElementById('chanExEnd');
   if (f && !f.value && ds.length) { const last = ds[ds.length - 1]; f.value = last.slice(0, 8) + '01'; t.value = last; }
 }
+// ==========================================================================
+// 시간대별(내점·포장·배달) 매출 — ② 파일 합치기·저장 / ③ 이력·재분류·다운로드 / ⑤ 기간 추출
+// 저장: meta hourly_{날짜} = { v, date, names:{코드:이름}, map:{코드:[E코드,피자코드,매장명,플래그(1=현황 있음·2=직영)]},
+//        rows:[[POS매장코드, 채널번호(0내점·1포장·2배달), 실매출[24] 또는 0, 영수건수[24] 또는 0]] }, 목록 hourly_dates
+// ==========================================================================
+const HR_CH = ['내점', '포장', '배달'];
+const hrNum = v => { const n = Number(String(v ?? '').replace(/,/g, '')); return isFinite(n) ? n : 0; };
+function hrDateOf(v) {
+  if (v == null || v === '') return '';
+  if (v instanceof Date) return formatDate(v);
+  if (typeof v === 'number' && v > 30000 && v < 80000) { const t = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000); return t.toISOString().slice(0, 10); }
+  const m = String(v).match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/); if (!m) return '';
+  return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+}
+// POS "시간대별 매출" 시트(1행: 매출일자·매장코드·매장명·0시~1시…23시~24시 각 3열 / 2행: 총매출액·실매출액·영수건수)를 읽는다. 매출 = 실매출액, TC = 영수건수.
+function hrParseJson(json) {
+  const h0 = json[0] || [], h1 = json[1] || [], hours = [];
+  h0.forEach((v, c) => { const m = String(v ?? '').match(/^\s*(\d{1,2})\s*시\s*~/); if (m) hours.push([+m[1], c]); });
+  if (hours.length !== 24) throw new Error('시간대별 매출 파일 형식이 아닙니다(1행에 "0시~1시" … "23시~24시" 24개 시간대가 있어야 합니다).');
+  const col = (c, label, dflt) => { for (let k = 0; k < 3; k++) if (String(h1[c + k] ?? '').replace(/\s/g, '') === label) return c + k; return c + dflt; };
+  const idx = hours.map(([h, c]) => ({ h, s: col(c, '실매출액', 1), t: col(c, '영수건수', 2) }));
+  const byDate = {};
+  for (let i = 2; i < json.length; i++) {
+    const r = json[i] || [], code = String(r[1] ?? '').trim(); if (!code || /합계|소계/.test(code)) continue;
+    const d = hrDateOf(r[0]); if (!d) continue;
+    const m = byDate[d] || (byDate[d] = {}), o = m[code] || (m[code] = { name: String(r[2] ?? '').trim(), s: new Array(24).fill(0), t: new Array(24).fill(0) });
+    idx.forEach(x => { o.s[x.h] += hrNum(r[x.s]); o.t[x.h] += hrNum(r[x.t]); });
+  }
+  return byDate;
+}
+// 파일명에서 채널 찾기 → 없으면 파일명 끝의 조회시각 순서대로 내점→포장→배달(파일 3개일 때)
+function hrGuessChannels(items) {
+  items.forEach(it => { const c = channelOfFile(it.name); it.ch = (c && c !== 'AMBIG') ? c : ''; });
+  const blank = items.filter(it => !it.ch);
+  if (blank.length === items.length && items.length === 3) {
+    const stamp = n => (String(n).match(/(\d{14})/) || [])[1] || '';
+    const st = items.map(it => stamp(it.name));
+    if (st.every(Boolean) && new Set(st).size === 3) items.slice().sort((a, b) => stamp(a.name).localeCompare(stamp(b.name))).forEach((it, i) => { it.ch = HR_CH[i]; it.guess = true; });
+  }
+}
+function hrMergePending(items) {
+  const out = {}; // 날짜 → { chs:{ci:fileName}, dup:Set, rows:{code:{name, ch:{ci:{s,t}}}} }
+  items.forEach(it => {
+    const ci = HR_CH.indexOf(it.ch); if (ci < 0 || !it.parsed) return;
+    Object.entries(it.parsed).forEach(([d, stores]) => {
+      const o = out[d] || (out[d] = { chs: {}, dup: new Set(), rows: {} });
+      if (o.chs[ci] !== undefined) o.dup.add(HR_CH[ci]); else o.chs[ci] = it.name;
+      Object.entries(stores).forEach(([code, v]) => {
+        const r = o.rows[code] || (o.rows[code] = { name: v.name, ch: {} });
+        const c = r.ch[ci] || (r.ch[ci] = { s: new Array(24).fill(0), t: new Array(24).fill(0) });
+        for (let h = 0; h < 24; h++) { c.s[h] += v.s[h]; c.t[h] += v.t[h]; }
+        if (!r.name && v.name) r.name = v.name;
+      });
+    });
+  });
+  return out;
+}
+function hrResolve(code, name, info, alias) {
+  const IM = info?.map || {}; let E = '', pz = '', nm = name || '', fl = 0;
+  const flag = v => { fl |= 1; if (isDirectStore(v)) fl |= 2; };
+  if (IM[code]) { const v = IM[code]; flag(v); nm = v.name || nm; if (/^[CD]/i.test(code)) pz = code; else { E = code; pz = v.pizza && v.pizza !== code ? v.pizza : ''; } }
+  else if (alias[code]) { const e = alias[code], v = IM[e]; E = e; pz = code; if (v) { flag(v); nm = v.name || nm; } }
+  else if (/^E/i.test(code)) E = code; else pz = code;
+  return [E, pz, nm, fl];
+}
+const hrAllZero = a => !a || a.every(x => !x);
+async function hrResolveMap(d, codes, names) {
+  const info = await storeInfoForRange(d, d), alias = buildAliasMap(info), map = {};
+  codes.forEach(c => { map[c] = hrResolve(c, names[c] || '', info, alias); });
+  return map;
+}
+// 합쳐진 한 날짜 → 저장용 문서. prev(이미 저장된 같은 날짜 문서)가 있으면 이번에 올린 채널만 교체한다.
+async function hrBuildDoc(d, merged, prev) {
+  const newChs = new Set(Object.keys(merged.chs).map(Number));
+  const names = { ...(prev?.names || {}) }, rows = (prev?.rows || []).filter(r => !newChs.has(r[1]));
+  Object.entries(merged.rows).forEach(([code, v]) => {
+    if (isTestStore(code, v.name)) return;
+    if (v.name) names[code] = v.name;
+    Object.entries(v.ch).forEach(([ci, c]) => rows.push([code, +ci, hrAllZero(c.s) ? 0 : c.s.map(x => Math.round(x)), hrAllZero(c.t) ? 0 : c.t.map(x => Math.round(x))]));
+  });
+  const used = new Set(rows.map(r => r[0]));
+  Object.keys(names).forEach(c => { if (!used.has(c)) delete names[c]; });
+  return { v: 1, date: d, names, map: await hrResolveMap(d, [...used], names), rows };
+}
+// 저장된 문서 → 템플릿(일자·E점포코드·피자점포코드·매장명·시간대·내점/포장/배달 매출·TC) 행. 시간대 24 = 하루 합계.
+function hrTemplateRows(doc, opts) {
+  opts = opts || {};
+  const by = {}; doc.rows.forEach(([code, ci, s, t]) => { (by[code] = by[code] || [null, null, null])[ci] = [s || null, t || null]; });
+  const list = Object.keys(by).map(code => ({ code, m: doc.map?.[code] || (/^E/i.test(code) ? [code, '', doc.names?.[code] || '', 0] : ['', code, doc.names?.[code] || '', 0]) }))
+    .filter(x => !(opts.onlyRoster && !(x.m[3] & 1)) && !(opts.noDirect && (x.m[3] & 2)));
+  list.sort((a, b) => (a.m[0] ? 0 : 1) - (b.m[0] ? 0 : 1) || (a.m[0] || a.m[1]).localeCompare(b.m[0] || b.m[1]) || a.code.localeCompare(b.code));
+  const out = [], z = v => (v ? v : '');
+  list.forEach(({ code, m }) => {
+    const chs = by[code], tot = [0, 0, 0, 0, 0, 0];
+    for (let h = 0; h < 24; h++) {
+      const row = [doc.date, m[0], m[1], m[2] || doc.names?.[code] || '', h];
+      for (let ci = 0; ci < 3; ci++) { const s = chs[ci]?.[0]?.[h] || 0, t = chs[ci]?.[1]?.[h] || 0; row.push(z(s), z(t)); tot[ci * 2] += s; tot[ci * 2 + 1] += t; }
+      out.push(row);
+    }
+    out.push([doc.date, m[0], m[1], m[2] || doc.names?.[code] || '', 24, ...tot.map(z)]);
+  });
+  return out;
+}
+const HR_HEAD1 = ['', '', '', '', '', '내점', '', '포장', '', '배달', ''];
+const HR_HEAD2 = ['일자', 'E점포코드', '피자점포코드', '매장명', '시간대', '매출', 'TC', '매출', 'TC', '매출', 'TC'];
+function hrDownloadRows(rows, fileBase) {
+  if (!rows.length) { alert('내려받을 데이터가 없습니다.'); return; }
+  if (rows.length > 300000) { // 엑셀 시트 한도·메모리 때문에 큰 기간은 CSV
+    const q = v => { const t = String(v ?? ''); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const head = ['일자', 'E점포코드', '피자점포코드', '매장명', '시간대', '내점 매출', '내점 TC', '포장 매출', '포장 TC', '배달 매출', '배달 TC'];
+    triggerDownload(new Blob(['﻿' + [head, ...rows].map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), fileBase + '.csv'); return;
+  }
+  const aoa = [HR_HEAD1, HR_HEAD2, ...rows.map(r => [toExcelSerialDate(r[0]), ...r.slice(1)])];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!merges'] = [{ s: { r: 0, c: 5 }, e: { r: 0, c: 6 } }, { s: { r: 0, c: 7 }, e: { r: 0, c: 8 } }, { s: { r: 0, c: 9 }, e: { r: 0, c: 10 } }];
+  ws['!cols'] = [{ wch: 11 }, { wch: 10 }, { wch: 12 }, { wch: 22 }, { wch: 7 }, { wch: 11 }, { wch: 7 }, { wch: 11 }, { wch: 7 }, { wch: 11 }, { wch: 7 }];
+  for (let r = 2; r < aoa.length; r++) { const c = ws[XLSX.utils.encode_cell({ r, c: 0 })]; if (c) c.z = 'yyyy-mm-dd'; }
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '시간대 현황'); XLSX.writeFile(wb, fileBase + '.xlsx');
+}
+// ── 저장소
+async function hrLoad(d) {
+  const raw = await storageGetLarge('hourly_' + d); if (!raw) return null;
+  try { const o = JSON.parse(raw); return o && o.rows ? o : null; } catch (e) { return null; }
+}
+async function hrLoadDates() { try { const raw = await storageGet('hourly_dates'); return raw ? JSON.parse(raw) : []; } catch (e) { return []; } }
+async function hrSaveDoc(doc) {
+  const ok = await withTimeout(storageSetLarge('hourly_' + doc.date, JSON.stringify(doc)), 180000, '시간대 현황 저장');
+  if (!ok) throw new Error(doc.date + ' 저장 실패');
+}
+
+// ── ② 파일 합치기
+let hrPending = [];
+async function handleHourlyFiles(files) {
+  const st = document.getElementById('hrStatus'); st.innerHTML = '<span class="pill pill-neutral">읽는 중...</span>';
+  const items = [];
+  for (const f of [...files]) {
+    try { const json = await readWorkbook(f); items.push({ name: f.name, parsed: hrParseJson(json), ch: '' }); }
+    catch (e) { console.error(e); items.push({ name: f.name, parsed: null, err: e.message, ch: '' }); }
+  }
+  hrGuessChannels(items); hrPending = items; hrRenderPending();
+}
+function hrSetCh(i, v) { hrPending[i].ch = v; hrPending[i].guess = false; hrRenderPending(); }
+function hrRenderPending() {
+  const st = document.getElementById('hrStatus'); if (!hrPending.length) { st.innerHTML = ''; return; }
+  const sum = it => { let st_ = new Set(), s = 0, t = 0, ds = Object.keys(it.parsed || {}).sort(); ds.forEach(d => Object.entries(it.parsed[d]).forEach(([c, v]) => { st_.add(c); s += v.s.reduce((a, b) => a + b, 0); t += v.t.reduce((a, b) => a + b, 0); })); return { ds, n: st_.size, s, t }; };
+  let h = '<div class="table-wrap"><table><thead><tr><th>파일</th><th>채널</th><th>매출일자</th><th class="num">매장 수</th><th class="num">실매출액 합계</th><th class="num">영수건수 합계</th></tr></thead><tbody>';
+  hrPending.forEach((it, i) => {
+    if (!it.parsed) { h += `<tr><td>${esc(it.name)}</td><td colspan="5"><span class="pill pill-bad">✗ ${esc(it.err || '읽기 실패')}</span></td></tr>`; return; }
+    const x = sum(it);
+    h += `<tr><td>${esc(it.name)}</td><td><select class="search-input" style="flex:none;" onchange="hrSetCh(${i}, this.value)"><option value="">선택</option>${HR_CH.map(c => `<option${it.ch === c ? ' selected' : ''}>${c}</option>`).join('')}</select>${it.guess ? ' <span class="note" title="파일명에 채널이 없어 조회 시각 순서(내점→포장→배달)로 추정했습니다. 다르면 바꿔주세요.">⚠ 추정</span>' : ''}</td><td>${esc(x.ds.join(', '))}</td><td class="num">${fmtNum(x.n)}</td><td class="num">${fmtNum(x.s)}</td><td class="num">${fmtNum(x.t)}</td></tr>`;
+  });
+  h += '</tbody></table></div>';
+  const merged = hrMergePending(hrPending), ds = Object.keys(merged).sort();
+  const warn = [];
+  if (hrPending.some(it => it.parsed && !it.ch)) warn.push('채널을 고르지 않은 파일이 있습니다(합치기에서 빠집니다).');
+  if (hrPending.some(it => it.guess)) warn.push('파일명에 내점·포장·배달이 없어 조회 시각 순서로 채널을 추정했습니다 — 금액 규모(보통 배달이 가장 큼)로 확인 후 필요하면 바꿔주세요.');
+  ds.forEach(d => { const m = merged[d]; if (m.dup.size) warn.push(`${d}: ${[...m.dup].join('·')} 채널 파일이 두 개 이상입니다 — 합산됩니다(같은 파일을 두 번 올린 게 아닌지 확인).`); const lack = HR_CH.filter((c, i) => m.chs[i] === undefined); if (lack.length) warn.push(`${d}: ${lack.join('·')} 채널이 없습니다(이미 저장된 채널은 유지).`); });
+  h += warn.map(w => `<div class="note" style="color:#b45309;">⚠ ${esc(w)}</div>`).join('');
+  if (ds.length) {
+    h += `<div class="status-line" style="flex-wrap:wrap; margin-top:8px; gap:8px;"><button class="btn btn-primary btn-sm" onclick="saveHourly(this)">💾 시간대 현황 저장 (${ds.length}일)</button><button class="btn btn-ghost btn-sm" onclick="downloadHourlyPending(this)">📥 템플릿 양식으로 다운로드</button><span>${ds.map(d => `${d.slice(5)}(${HR_CH.filter((c, i) => merged[d].chs[i] !== undefined).join('·')})`).join(', ')} — 같은 날짜를 다시 저장하면 올린 채널만 교체됩니다.</span></div>`;
+    ds.forEach(d => {
+      const m = merged[d], tot = [0, 1, 2].map(ci => { let s = new Array(24).fill(0), t = new Array(24).fill(0); Object.values(m.rows).forEach(r => { const c = r.ch[ci]; if (c) for (let k = 0; k < 24; k++) { s[k] += c.s[k]; t[k] += c.t[k]; } }); return { s, t }; });
+      let tb = '<table style="font-size:12px;"><thead><tr><th rowspan="2">시간대</th>' + HR_CH.map(c => `<th colspan="2" style="text-align:center;">${c}</th>`).join('') + '<th colspan="2" style="text-align:center;">합계</th></tr><tr>' + '<th class="num">매출</th><th class="num">TC</th>'.repeat(4) + '</tr></thead><tbody>';
+      for (let k = 0; k < 24; k++) tb += `<tr><td>${k}시~${k + 1}시</td>${[0, 1, 2].map(ci => `<td class="num">${fmtNum(tot[ci].s[k])}</td><td class="num">${fmtNum(tot[ci].t[k])}</td>`).join('')}<td class="num">${fmtNum(tot[0].s[k] + tot[1].s[k] + tot[2].s[k])}</td><td class="num">${fmtNum(tot[0].t[k] + tot[1].t[k] + tot[2].t[k])}</td></tr>`;
+      const T = a => a.reduce((x, y) => x + y, 0);
+      tb += `<tr style="font-weight:700;"><td>합계</td>${[0, 1, 2].map(ci => `<td class="num">${fmtNum(T(tot[ci].s))}</td><td class="num">${fmtNum(T(tot[ci].t))}</td>`).join('')}<td class="num">${fmtNum(T(tot.map(x => T(x.s))))}</td><td class="num">${fmtNum(T(tot.map(x => T(x.t))))}</td></tr></tbody></table>`;
+      h += `<details style="margin-top:6px;"><summary style="cursor:pointer; font-size:13px;"><strong>${esc(d)}</strong> 전국 시간대 합계 (${fmtNum(Object.keys(m.rows).length)}개 코드)</summary><div class="table-wrap">${tb}</div></details>`;
+    });
+  }
+  st.innerHTML = h;
+}
+async function saveHourly(btn) {
+  const merged = hrMergePending(hrPending), dates = Object.keys(merged).sort(); if (!dates.length) return;
+  btn.disabled = true; const t0 = btn.textContent;
+  try {
+    const saved = new Set(await hrLoadDates()); let i = 0;
+    for (const d of dates) {
+      btn.textContent = `저장 중... ${++i}/${dates.length}`;
+      const doc = await hrBuildDoc(d, merged[d], await hrLoad(d));
+      await hrSaveDoc(doc); saved.add(d); delete hrHistInfo[d];
+    }
+    await storageSet('hourly_dates', JSON.stringify([...saved].sort()));
+    btn.textContent = `✓ ${dates.length}일 저장됨`; renderHrSavedInfo(); try { renderHrHistory(true); } catch (e) { /* 무시 */ }
+  } catch (e) { console.error(e); btn.textContent = t0; alert('시간대 현황 저장 실패: ' + e.message); }
+  finally { btn.disabled = false; }
+}
+async function downloadHourlyPending(btn) {
+  const merged = hrMergePending(hrPending), dates = Object.keys(merged).sort(); if (!dates.length) return;
+  btn.disabled = true; const t0 = btn.textContent;
+  try {
+    const rows = [];
+    for (const d of dates) { btn.textContent = `만드는 중... ${d}`; const doc = await hrBuildDoc(d, merged[d], null); hrTemplateRows(doc).forEach(r => rows.push(r)); }
+    hrDownloadRows(rows, `시간대현황_${dates[0]}${dates.length > 1 ? '_' + dates[dates.length - 1] : ''}`);
+  } catch (e) { console.error(e); alert('다운로드 실패: ' + e.message); }
+  finally { btn.textContent = t0; btn.disabled = false; }
+}
+
+// ── ③ 이력
+let hrHistMonth = '', hrHistInfo = {};
+async function renderHrHistory(force) {
+  const tb = document.getElementById('hrHistTable'); if (!tb) return;
+  const note = document.getElementById('hrHistNote'), mBox = document.getElementById('hrHistMonths');
+  const dates = (await hrLoadDates()).slice().sort();
+  if (!dates.length) { mBox.innerHTML = ''; note.textContent = ''; tb.innerHTML = '<tbody><tr><td><div class="empty">저장된 시간대 현황이 없습니다. \'② 일별 대조\'의 시간대별 매출 파일을 올려 "시간대 현황 저장"을 눌러주세요.</div></td></tr></tbody>'; return; }
+  const months = [...new Set(dates.map(d => d.slice(0, 7)))].sort().reverse();
+  if (!hrHistMonth || !months.includes(hrHistMonth)) hrHistMonth = months[0];
+  mBox.innerHTML = months.map(m => `<button class="btn btn-sm ${m === hrHistMonth ? 'btn-primary' : 'btn-ghost'}" onclick="setHrHistMonth('${m}')">${m.slice(0, 4)}.${m.slice(5)} <span style="opacity:.7;">${dates.filter(d => d.startsWith(m)).length}</span></button>`).join('');
+  const shown = dates.filter(d => d.startsWith(hrHistMonth)).sort().reverse();
+  tb.innerHTML = '<thead><tr><th>날짜</th><th>저장 채널</th><th class="num">매장 코드 수</th><th class="num">실매출 합계</th><th class="num">영수건수 합계</th><th class="num">현황 없는 코드</th><th>상태</th><th></th></tr></thead><tbody><tr><td colspan="8"><div class="empty">불러오는 중...</div></td></tr></tbody>';
+  const need = shown.filter(d => force || !hrHistInfo[d]);
+  for (let i = 0; i < need.length; i += 4) await Promise.all(need.slice(i, i + 4).map(async d => {
+    try {
+      const o = await hrLoad(d);
+      hrHistInfo[d] = o ? { n: new Set(o.rows.map(r => r[0])).size, s: o.rows.reduce((a, r) => a + (r[2] ? r[2].reduce((x, y) => x + y, 0) : 0), 0), t: o.rows.reduce((a, r) => a + (r[3] ? r[3].reduce((x, y) => x + y, 0) : 0), 0), chs: new Set(o.rows.map(r => HR_CH[r[1]])), nomap: Object.values(o.map || {}).filter(m => !(m[3] & 1)).length } : { n: 0, s: 0, t: 0, chs: new Set(), nomap: 0 };
+    } catch (e) { hrHistInfo[d] = { n: 0, s: 0, t: 0, chs: new Set(), nomap: 0 }; }
+  }));
+  const have = new Set(shown), today = formatDate(new Date()), miss = [];
+  for (let d = hrHistMonth + '-01'; d.startsWith(hrHistMonth) && d < today; d = addDaysStr(d, 1)) if (!have.has(d)) miss.push(d);
+  note.textContent = miss.length ? `이 달에 저장 안 된 날짜 ${miss.length}일: ${miss.map(d => d.slice(8) + '일').join(', ')}` : '';
+  tb.querySelector('tbody').innerHTML = shown.map(d => {
+    const x = hrHistInfo[d] || { n: 0, s: 0, t: 0, chs: new Set(), nomap: 0 }, all = HR_CH.every(c => x.chs.has(c));
+    const chips = HR_CH.map(c => `<span class="pill ${x.chs.has(c) ? 'pill-ok' : 'pill-neutral'}" style="margin-right:3px;">${c}</span>`).join('');
+    return `<tr><td><strong>${esc(d)}</strong></td><td>${chips}</td><td class="num">${fmtNum(x.n)}</td><td class="num">${fmtNum(x.s)}</td><td class="num">${fmtNum(x.t)}</td><td class="num">${fmtNum(x.nomap)}</td><td>${x.n ? (all ? '<span class="pill pill-ok">완료</span>' : '<span class="pill pill-warn">채널 일부만</span>') : '<span class="pill pill-bad">자료 없음</span>'}</td><td style="white-space:nowrap;"><a href="#" onclick="downloadHourlySaved('${d}'); return false;">다운로드</a> · <a href="#" onclick="reclassHourly('${d}'); return false;">재분류</a></td></tr>`;
+  }).join('') || '<tr><td colspan="8"><div class="empty">이 달에 저장된 날짜가 없습니다.</div></td></tr>';
+}
+function setHrHistMonth(m) { hrHistMonth = m; renderHrHistory(); }
+// scope = 'YYYY-MM-DD' | 'YYYY-MM'
+async function downloadHourlySaved(scope) {
+  if (!scope) scope = hrHistMonth; // 빈 값 = 지금 보는 달
+  const note = document.getElementById('hrHistNote');
+  const all = (await hrLoadDates()).slice().sort(), dates = scope.length === 10 ? [scope] : all.filter(d => d.startsWith(scope));
+  if (!dates.length) { alert('저장된 날짜가 없습니다.'); return; }
+  const rows = []; let n = 0;
+  for (const d of dates) { if (note) note.textContent = `불러오는 중... ${++n}/${dates.length}`; const doc = await hrLoad(d); if (doc) hrTemplateRows(doc).forEach(r => rows.push(r)); }
+  if (note) note.textContent = '';
+  hrDownloadRows(rows, `시간대현황_${scope}`);
+}
+// 재분류: 저장된 POS 코드별 시간대 값은 그대로 두고, E점포코드·피자점포코드·매장명·직영/현황 여부를 지금 가맹점현황(그 날짜 적용 버전)으로 다시 붙인다.
+async function reclassHourlyDate(d) {
+  const doc = await hrLoad(d); if (!doc) return false;
+  doc.rows = doc.rows.filter(r => !isTestStore(r[0], doc.names?.[r[0]]));
+  const used = [...new Set(doc.rows.map(r => r[0]))];
+  doc.map = await hrResolveMap(d, used, doc.names || {});
+  await hrSaveDoc(doc); delete hrHistInfo[d]; return true;
+}
+async function reclassHourly(scope) {
+  if (!scope) scope = hrHistMonth;
+  if (!Object.keys(storeInfoMap).length) { alert('가맹점현황이 없습니다. ⑧ 탭에서 먼저 올려주세요.'); return; }
+  const all = (await hrLoadDates()).slice().sort(), dates = scope.length === 10 ? [scope] : all.filter(d => d.startsWith(scope));
+  if (!dates.length) { alert('대상 날짜가 없습니다.'); return; }
+  if (!confirm(`${scope.length === 10 ? scope : scope + ' ' + dates.length + '일'} 시간대 현황의 E점포코드·피자점포코드·매장명을 지금 가맹점현황으로 다시 붙입니다. 계속할까요?\n(시간대별 매출·TC 값은 바뀌지 않습니다)`)) return;
+  const note = document.getElementById('hrHistNote'), ok = [], fail = [];
+  for (const d of dates) { if (note) note.textContent = `재분류 중... ${ok.length + fail.length + 1}/${dates.length} ${d}`; try { (await reclassHourlyDate(d)) ? ok.push(d) : fail.push(d); } catch (e) { console.error(e); fail.push(d); } }
+  await renderHrHistory(true);
+  if (note) note.textContent = `재분류 완료 ${ok.length}일` + (fail.length ? ` · 실패 ${fail.length}일(${fail.join(', ')})` : '');
+}
+// ── ⑤ 기간 추출
+async function renderHrSavedInfo() {
+  const el = document.getElementById('hrSavedInfo'); if (!el) return;
+  const ds = await hrLoadDates();
+  el.innerHTML = ds.length ? `저장된 시간대 현황: ${ds[0]} ~ ${ds[ds.length - 1]} (${ds.length}일)` : '저장된 시간대 현황이 아직 없습니다.';
+  const f = document.getElementById('hrExStart'), t = document.getElementById('hrExEnd');
+  if (f && !f.value && ds.length) { const last = ds[ds.length - 1]; f.value = last.slice(0, 8) + '01'; t.value = last; }
+}
+async function downloadHourlyExtract() {
+  const st = document.getElementById('hrExStatus'), start = document.getElementById('hrExStart').value, end = document.getElementById('hrExEnd').value;
+  const opts = { onlyRoster: document.getElementById('hrExActive').checked, noDirect: document.getElementById('hrExNoDirect').checked };
+  const dates = (await hrLoadDates()).filter(d => (!start || d >= start) && (!end || d <= end)).sort();
+  if (!dates.length) { st.innerHTML = '<span class="pill pill-warn">이 기간에 저장된 시간대 현황이 없습니다.</span>'; return; }
+  const rows = []; let n = 0;
+  for (const d of dates) { st.innerHTML = `<span class="pill pill-neutral">불러오는 중... ${++n}/${dates.length} ${d}</span>`; const doc = await hrLoad(d); if (doc) hrTemplateRows(doc, opts).forEach(r => rows.push(r)); }
+  hrDownloadRows(rows, `시간대현황_${dates[0]}${dates.length > 1 ? '_' + dates[dates.length - 1] : ''}`);
+  st.innerHTML = `<span class="pill pill-ok">✓ ${dates.length}일 · ${fmtNum(rows.length)}행</span>${rows.length > 300000 ? ' <span class="note">행이 30만 개를 넘어 CSV로 내려받았습니다(엑셀에서 그대로 열림).</span>' : ''}`;
+}
+
 // ⑤ 채널별 매장×일자 분류 수량 엑셀 — 기존 "매장별 분류 판매건수"와 같은 양식(행 = 매장, 열 = 날짜, 합계·판매점포수·평균 줄),
 // 시트 = 분류 × 채널. 1행 A열에 채널을 적는다(첨부 엑셀 형식과 동일).
 async function downloadChannelExtract() {
@@ -9480,6 +9808,7 @@ function initPizzaTab() {
   const e = document.getElementById('pzEnd'), s = document.getElementById('pzStart'); if (!e || e.value) return;
   const ds = dailyIndex.map(d => d.date).filter(d => !isMonthKey(d)).sort(); if (!ds.length) return;
   e.value = ds[ds.length - 1]; s.value = ds[Math.max(0, ds.length - 14)];
+  const px = document.getElementById('pxStart'), pe = document.getElementById('pxEnd'); if (px && !px.value) { pe.value = ds[ds.length - 1]; px.value = ds.find(d => d >= ds[ds.length - 1].slice(0, 7) + '-01') || ds[0]; }
 }
 async function makePizzaTracking() {
   const st = document.getElementById('pzStatus'), wrap = document.getElementById('pzWrap');
@@ -9962,7 +10291,77 @@ function downloadSssg() {
   XLSX.writeFile(wb, `SSSG_운영확인_${R.start}_${R.end}.xlsx`);
 }
 
-Object.assign(window, { downloadChanSaved, reclassChanDates, saveBeefMiskey, makeBeefTracking, downloadBeefTracking, setSiLogMonth, renderStoreInfoMatrix, downloadStoreInfoSnap, runSssgCheck, downloadSssg, sssgFilter, deleteStoreInfoVer, downloadChanMerged, setChanHistMonth, renderChanHistory, saveStoreTransitions, extractPickChange, extractPickClear, extractPickSearch, extractFilterInit,
+
+// ==========================================================================
+// 상품코드별 판매 가맹점 추출 — 저장된 일별 합본(exports/{date}.csv)을 날짜별로 읽어 매장 × 상품코드 수량을 모은다.
+//   판매실적 = 상품코드 일치 행의 수량 합 / 세트 구성품 포함 = 위 + 사이드상품코드가 일치하는 구성품 행의 수량
+// ==========================================================================
+function pxParseCodes(text) {
+  const out = [], seen = new Set();
+  String(text || '').split(/\r?\n/).forEach(l => { const m = l.trim().match(/^([0-9A-Za-z]+)\s*(.*)$/); if (!m) return; const c = normCode(m[1]); if (!c || seen.has(c)) return; seen.add(c); out.push({ code: c, name: m[2].trim() }); });
+  return out;
+}
+function pxFold(acc, r) { // r: {store, storeName, pc, sc, gubun, qty}
+  const hit = acc.codes.has(r.pc), side = r.gubun === '사이드상품' && r.sc && acc.codes.has(r.sc);
+  if (!hit && !side) return;
+  const S = acc.stores[r.store] || (acc.stores[r.store] = { name: r.storeName || '', q: {}, qi: {} });
+  if (!S.name && r.storeName) S.name = r.storeName;
+  if (hit) { S.q[r.pc] = (S.q[r.pc] || 0) + r.qty; S.qi[r.pc] = (S.qi[r.pc] || 0) + r.qty; }
+  else S.qi[r.sc] = (S.qi[r.sc] || 0) + r.qty;
+}
+async function pxDayFromStoredExport(date, acc) {
+  const url = await getDownloadURL(exportStorageRef(date));
+  let cols, bad = false;
+  await streamCsvRows(url, header => { cols = resolveRawCols(header); if (cols.productCode < 0 || cols.qty < 0 || cols.storeCode < 0) bad = true; }, r => {
+    if (bad) return;
+    const pc = normCode(r[cols.productCode]), sc = cols.sideProductCode >= 0 ? normCode(r[cols.sideProductCode]) : '';
+    if (!acc.codes.has(pc) && !(sc && acc.codes.has(sc))) return;
+    const store = String(r[cols.storeCode] ?? '').trim(), nm = cols.storeName >= 0 ? String(r[cols.storeName] ?? '').trim() : '';
+    if (isTestStore(store, nm)) return;
+    pxFold(acc, { store, storeName: nm, pc, sc, gubun: cols.gubun >= 0 ? String(r[cols.gubun] ?? '').trim() : '', qty: toNum(r[cols.qty]) });
+  });
+  if (bad) throw new Error('합본 형식 인식 실패');
+}
+// 이미지 양식: 1행 "판매실적 / 판매현황" 제목, 2행 상품명, 3행 상품코드(+ E코드·피자코드·가맹점명), 이후 매장별 수량과 O/X
+function pxBuildAoa(acc, list, info, incl) {
+  const IM = info.map || {}, alias = buildAliasMap(info), n = list.length, key = incl ? 'qi' : 'q';
+  const byCode = {};
+  Object.entries(acc.stores).forEach(([sc, S]) => { const code = alias[sc] || sc; const T = byCode[code] || (byCode[code] = { name: S.name, q: {} }); if (!T.name) T.name = S.name; Object.entries(S[key]).forEach(([k, v]) => { T.q[k] = (T.q[k] || 0) + v; }); });
+  const stores = [], seen = new Set();
+  (info.order || Object.keys(IM)).forEach(c => { const v = IM[c]; if (!v || seen.has(c) || isTestStore(c, v.name) || isDirectStore(v)) return; seen.add(c); stores.push({ code: c, pizza: v.pizza || '', name: v.name || '', q: byCode[c]?.q || {}, note: '' }); });
+  Object.keys(byCode).forEach(c => { if (seen.has(c) || (IM[c] && isDirectStore(IM[c]))) return; seen.add(c); stores.push({ code: c, pizza: '', name: byCode[c].name || '', q: byCode[c].q, note: '현황 없음' }); });
+  const pad = k => Array(n).fill(''), head1 = ['', '', '', '판매실적', ...Array(n - 1).fill(''), '판매현황', ...Array(n - 1).fill('')];
+  const head2 = ['', '', '', ...list.map(x => x.name), ...list.map(x => x.name)], head3 = ['E코드', '피자코드', '가맹점명', ...list.map(x => x.code), ...list.map(x => x.code)];
+  const rows = stores.map(st => [st.code, st.pizza, st.name + (st.note ? ` (${st.note})` : ''), ...list.map(x => Math.round((st.q[x.code] || 0) * 1000) / 1000), ...list.map(x => (st.q[x.code] || 0) > 0 ? 'O' : 'X')]);
+  return { aoa: [head1, head2, head3, ...rows], stores, sold: list.map(x => stores.filter(st => (st.q[x.code] || 0) > 0).length) };
+}
+async function runProductStores() {
+  const st = document.getElementById('pxStatus'), list = pxParseCodes(document.getElementById('pxCodes').value);
+  const start = document.getElementById('pxStart').value, end = document.getElementById('pxEnd').value;
+  if (!list.length) { st.innerHTML = '<span class="pill pill-warn">상품코드를 입력하세요.</span>'; return; }
+  if (!start || !end || start > end) { st.innerHTML = '<span class="pill pill-warn">기간(시작~끝)을 확인하세요.</span>'; return; }
+  if (heavyJob) { st.innerHTML = `<span class="pill pill-warn">다른 작업(${esc(heavyJob)}) 진행 중 — 끝난 뒤 다시 눌러주세요.</span>`; return; }
+  heavyJob = '상품코드별 판매 가맹점';
+  try {
+    const info = await storeInfoForRange(start, end);
+    const days = dailyIndex.map(d => d.date).filter(d => !isMonthKey(d) && d >= start && d <= end).sort();
+    if (!days.length) throw new Error('이 기간에 저장된 일별 합본이 없습니다.');
+    const acc = { codes: new Set(list.map(x => x.code)), stores: {} }, fail = []; let n = 0;
+    for (const d of days) {
+      st.innerHTML = `<span class="pill pill-neutral">합본 읽는 중 ${++n}/${days.length}</span><span>${d}</span>`;
+      try { await pxDayFromStoredExport(d, acc); } catch (e) { console.error('px day failed', d, e); fail.push(d); }
+      await sleep(100);
+    }
+    const A = pxBuildAoa(acc, list, info, false), B = pxBuildAoa(acc, list, info, true), wb = XLSX.utils.book_new();
+    const add = (o, name) => { const ws = XLSX.utils.aoa_to_sheet(o.aoa); ws['!cols'] = [{ wch: 10 }, { wch: 10 }, { wch: 22 }, ...Array(list.length * 2).fill({ wch: 14 })]; ws['!merges'] = [{ s: { r: 0, c: 3 }, e: { r: 0, c: 2 + list.length } }, { s: { r: 0, c: 3 + list.length }, e: { r: 0, c: 2 + 2 * list.length } }]; XLSX.utils.book_append_sheet(wb, ws, name); };
+    add(A, '판매 가맹점'); add(B, '세트 구성품 포함');
+    XLSX.writeFile(wb, `상품코드별_판매가맹점_${start}_${end}.xlsx`);
+    const sum = list.map((x, i) => `${esc(x.name || x.code)} ${fmtNum(A.sold[i])}곳`).join(' · ');
+    st.innerHTML = `<span class="pill pill-ok">✓ ${days.length - fail.length}일 집계</span> 가맹점 ${fmtNum(A.stores.length)}곳 중 판매점: ${sum}${fail.length ? ` <span class="pill pill-warn">읽지 못한 날 ${fail.length}일: ${esc(fail.slice(0, 5).join(', '))}${fail.length > 5 ? ' …' : ''}</span>` : ''}`;
+  } catch (err) { st.innerHTML = `<span class="pill pill-bad">✗ 실패</span> ${esc(err.message)}`; console.error(err); }
+  finally { heavyJob = null; }
+}
+Object.assign(window, { handleHourlyFiles, hrSetCh, saveHourly, downloadHourlyPending, renderHrHistory, setHrHistMonth, downloadHourlySaved, reclassHourly, downloadHourlyExtract, runProductStores, downloadChanSaved, reclassChanDates, saveBeefMiskey, makeBeefTracking, downloadBeefTracking, setSiLogMonth, renderStoreInfoMatrix, downloadStoreInfoSnap, runSssgCheck, downloadSssg, sssgFilter, deleteStoreInfoVer, downloadChanMerged, setChanHistMonth, renderChanHistory, saveStoreTransitions, extractPickChange, extractPickClear, extractPickSearch, extractFilterInit,
   closureShowAll, makePizzaTracking, downloadPizzaTracking, renderStoreInfoLog, downloadStoreInfoLog,
   doLogin, doLogout,
   manualAddCode, toggleDay, toggleAddForm, addAnomalyToMaster, updateMasterName,
