@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>상품코드 대조 대시보드</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <!--
   ============================================================================
   설정 방법 (처음 딱 한 번만 하면 됩니다)
@@ -9837,7 +9837,7 @@ async function makePizzaTracking() {
       }
     }
     const c = pizzaTrackCompute(have, byDate, info, pzRevCache, siLog); c._IM = info.map;
-    try { c._newCum = await pzNewCum(c, start, end, info); } catch (e) { console.error('신규점 누적 실패', e); }
+    try { c._newCum = await nsCum(c, start, end, info, NS_TYPES.pz); } catch (e) { console.error('신규점 누적 실패', e); }
     pizzaLast = { c, start, end };
     const anyLaunch = Object.values(info.map).some(v => v.pizzaLaunch);
     let html = '';
@@ -9849,7 +9849,7 @@ async function makePizzaTracking() {
     html += pzTeamCard(c);
     const miss = dates.filter(d => !have.includes(d)); const noRev = have.filter(d => !pzRevCache[d]);
     html += `<div class="note" style="margin:8px 0;">매장 ${fmtNum(Object.keys(info.map).length)}개 · 런칭일 미등록 ${fmtNum(c.noLaunch)}개(취급점에서 제외) · 가맹점현황 월: ${info.months.join(', ')}${c.unknown.size ? ` · 가맹점현황에 없는 판매 매장 ${c.unknown.size}개(제외)` : ''}${miss.length ? ` · 저장 자료 없는 날 ${miss.length}일` : ''}${noRev.length ? ` · ⚠ 매출 자료를 만들지 못한 날 ${noRev.length}일(${noRev.join(', ')}) — 저장된 합본이 없거나 형식을 읽지 못했습니다(P.mix 제외)` : ''}</div>`;
-    wrap.innerHTML = pzQuickSummary(c) + pzNewStoreCard(c, start, end) + `<details style="margin:8px 0;"><summary style="cursor:pointer; font-size:13px;">화면에서 상세 보기 (일별·주별·매장별 — 엑셀에 모두 들어 있습니다)</summary>${html}</details>`;
+    wrap.innerHTML = pzQuickSummary(c) + nsCard(c, start, end, NS_TYPES.pz) + `<details style="margin:8px 0;"><summary style="cursor:pointer; font-size:13px;">화면에서 상세 보기 (일별·주별·매장별 — 엑셀에 모두 들어 있습니다)</summary>${html}</details>`;
     st.innerHTML = `<span class="pill pill-ok">✓ ${have.length}일 계산</span> ${start} ~ ${end}`;
   } catch (err) { st.innerHTML = `<span class="pill pill-bad">✗ 실패</span> ${esc(err.message)}`; }
   finally { heavyJob = null; }
@@ -9916,37 +9916,52 @@ function pzTypeView(c, seg, only) {
   });
   return { view: { dates: c.dates, days }, label, count: c.rows.filter(r => r.seg === seg && !!r.only === only && r.date === c.dates[0]).length };
 }
-// 신규점 누적 판매 — 오픈일부터 조회 종료일까지(조회 시작일 전 구간은 저장된 일별 대조에서 따로 읽는다)
-async function pzNewCum(c, start, end, info) {
-  const IM = c._IM || {}, alias = buildAliasMap(info), cum = {}, per = {};
-  const codes = Object.keys(IM).filter(k => { const v = IM[k]; return v && v.pizzaLaunch && v.pizzaLaunch.slice(0, 7) >= start.slice(0, 7) && v.pizzaLaunch.slice(0, 7) <= end.slice(0, 7) && v.pizzaLaunch <= end && !isTestStore(k, v.name) && pzSegOf(v) === '가맹점'; });
+// ── 신규점 (피자·비프 공통) ─────────────────────────────────────────────────────
+// 조회 기간이 걸친 달(해당월)에 오픈일(가맹운영현황 "피자/BEEF 여부(런칭일)")이 있고 조회 종료일까지 오픈한 가맹점. 직영 제외.
+// 첫 판매일·판매일수·판매량은 오픈일부터 조회 종료일까지 누적(조회 시작일 전 구간은 저장된 일별 대조에서 따로 읽는다).
+const NS_TYPES = { pz: { key: 'pizzaLaunch', cat: '피자', name: '피자' }, bf: { key: 'beefLaunch', cat: '비프', name: '비프' } };
+function nsCodes(c, start, end, T) {
+  const IM = c._IM || {};
+  return Object.keys(IM).filter(k => { const v = IM[k], l = v && v[T.key]; return l && l.slice(0, 7) >= start.slice(0, 7) && l.slice(0, 7) <= end.slice(0, 7) && l <= end && !isTestStore(k, v.name) && pzSegOf(v) === '가맹점'; });
+}
+async function nsCum(c, start, end, info, T) {
+  const IM = c._IM || {}, alias = buildAliasMap(info), cum = {}, per = {}, codes = nsCodes(c, start, end, T);
   if (!codes.length) return cum;
-  const set = new Set(codes), add = (code, d, q) => { if (!set.has(code) || d < IM[code].pizzaLaunch || !(q > 0)) return; const m = per[code] || (per[code] = {}); m[d] = (m[d] || 0) + q; };
+  const set = new Set(codes), add = (code, d, q) => { if (!set.has(code) || d < IM[code][T.key] || !(q > 0)) return; const m = per[code] || (per[code] = {}); m[d] = (m[d] || 0) + q; };
   c.rows.forEach(r => add(r.code, r.date, r.qty));
-  const minL = codes.reduce((m, k) => IM[k].pizzaLaunch < m ? IM[k].pizzaLaunch : m, start);
+  const minL = codes.reduce((m, k) => IM[k][T.key] < m ? IM[k][T.key] : m, start);
   if (minL < start) {
     const { byDate } = await loadCategoryQtyForRange(minL, addDaysStr(start, -1));
-    Object.keys(byDate).forEach(d => (byDate[d] || []).forEach(e => { if (e.cat === '피자') add(alias[e.storeCode] || e.storeCode, d, Number(e.qty) || 0); }));
+    Object.keys(byDate).forEach(d => (byDate[d] || []).forEach(e => { if (e.cat === T.cat) add(alias[e.storeCode] || e.storeCode, d, Number(e.qty) || 0); }));
   }
   codes.forEach(k => { const ds = Object.keys(per[k] || {}).sort(); cum[k] = { first: ds[0] || '', days: ds.length, qty: ds.reduce((a, d) => a + per[k][d], 0) }; });
   return cum;
 }
-// 신규점 — 조회 기간이 걸친 달(해당월)에 피자 오픈일(가맹운영현황 "피자 여부(런칭일)")이 있는 가맹점. 조회 종료일까지 오픈한 매장만 올리고,
-// 조회 기간 안에 오픈한 매장은 "조회기간 내 신규"로 표시한다(예: 12/1 조회 → 12/1 오픈 구미형곡점2 E05743).
-function pzNewStores(c, start, end) {
-  const IM = c._IM || {}, m0 = start.slice(0, 7), m1 = end.slice(0, 7), sold = {};
-  Object.assign(sold, c._newCum || {}); // 오픈일부터 조회 종료일까지 누적(pzNewCum) — 없으면 조회 기간 안의 판매만
-  if (!c._newCum) c.rows.forEach(r => { const a = sold[r.code] || (sold[r.code] = { qty: 0, first: '', days: 0 }); if (r.qty > 0) { a.qty += r.qty; a.days++; if (!a.first || r.date < a.first) a.first = r.date; } });
-  return Object.keys(IM).filter(k => { const v = IM[k]; return v && v.pizzaLaunch && v.pizzaLaunch.slice(0, 7) >= m0 && v.pizzaLaunch.slice(0, 7) <= m1 && v.pizzaLaunch <= end && !isTestStore(k, v.name) && pzSegOf(v) === '가맹점'; })
-    .map(k => { const v = IM[k], a = sold[k] || { qty: 0, first: '', days: 0 }; return { code: k, pizzaCode: v.pizza || '', name: v.name || '', only: pzIsOnly(k, v), team: v.team || '', ac: v.ac || '', launch: v.pizzaLaunch, month: v.pizzaLaunch.slice(0, 7), inRange: v.pizzaLaunch >= start, qty: a.qty, first: a.first, days: a.days, closed: closedOn(k, end) }; })
+function nsList(c, start, end, T) {
+  const IM = c._IM || {}, cum = c._newCum || {};
+  return nsCodes(c, start, end, T).map(k => { const v = IM[k], a = cum[k] || { qty: 0, first: '', days: 0 }; return { code: k, name: v.name || '', team: v.team || '', ac: v.ac || '', launch: v[T.key], inRange: v[T.key] >= start, qty: a.qty, first: a.first, days: a.days, avg: a.days ? Math.round(a.qty / a.days * 10) / 10 : 0, closed: closedOn(k, end) }; })
     .sort((x, y) => x.launch.localeCompare(y.launch) || x.code.localeCompare(y.code));
 }
-function pzNewStoreCard(c, start, end) {
-  const L = pzNewStores(c, start, end), hd = `${start.slice(0, 7)}${end.slice(0, 7) !== start.slice(0, 7) ? ' ~ ' + end.slice(0, 7) : ''}`;
-  if (!L.length) return `<div class="card"><h2>신규점 <span class="note">(${hd} 피자 오픈 가맹점)</span></h2><span class="pill pill-neutral">${end}까지 이 달에 피자 오픈일이 있는 신규 가맹점이 없습니다.</span></div>`;
+const nsHead = T => [`${T.name} 오픈일`, 'E점포코드', '매장명', '팀', '담당 AC', '첫 판매일(누적)', '판매일수(누적)', `${T.name} 판매량(누적)`, `판매일수 대비 \n평균 ${T.name} 판매량`, '비고'];
+function nsCard(c, start, end, T) {
+  const L = nsList(c, start, end, T), hd = `${start.slice(0, 7)}${end.slice(0, 7) !== start.slice(0, 7) ? ' ~ ' + end.slice(0, 7) : ''}`;
+  if (!L.length) return `<div class="card"><h2>${T.name} 신규점 <span class="note">(${hd} 오픈 가맹점)</span></h2><span class="pill pill-neutral">${end}까지 이 달에 ${T.name} 오픈일이 있는 신규 가맹점이 없습니다.</span></div>`;
   const n = L.filter(a => a.inRange).length;
-  const rows = L.map(a => [a.launch + ' (' + DOW_KO[dowOf(a.launch)] + ')', a.inRange ? '<span class="pill pill-ok">조회기간 내 신규</span>' : '이전 신규(해당월)', a.code, a.pizzaCode, esc(a.name), a.only ? '피자단독' : '샵앤샵', esc(a.team), esc(a.ac), a.first || '–', fmtNum(a.days), fmtNum(a.qty), a.days ? pzF1(a.qty / a.days) : '–']);
-  return `<div class="card"><h2>신규점 <span class="pill pill-ok">${L.length}곳</span> <span class="note">(${hd} 피자 오픈 · 조회기간 내 신규 ${n}곳)</span></h2><div class="note">가맹운영현황 "피자 여부(런칭일)"가 조회 기간이 걸친 달에 있고 ${end} 이전인 가맹점입니다(직영 제외). 판매일·판매량은 <strong>피자 오픈일부터 ${end}까지 누적</strong>입니다. 엑셀 "신규점" 시트에도 같은 목록이 있습니다.</div>${tbTable(['피자 오픈일', '구분', 'E코드', '피자코드', '매장명', '형태', '팀', '담당 AC', '첫 판매일', '판매일수(누적)', '피자 판매량(누적)', '판매일수 대비 평균'], rows)}</div>`;
+  const rows = L.map(a => [a.launch, a.code, esc(a.name), esc(a.team), esc(a.ac), a.first || '–', fmtNum(a.days), fmtNum(a.qty), a.days ? pzF1(a.avg) : '–', a.closed ? '폐점' : '']);
+  return `<div class="card"><h2>${T.name} 신규점 <span class="pill pill-ok">${L.length}곳</span> <span class="note">(${hd} 오픈 · 조회기간 내 신규 ${n}곳)</span></h2><div class="note">가맹운영현황의 ${T.name} 오픈일이 조회 기간이 걸친 달에 있고 ${end} 이전인 가맹점입니다(직영 제외). 판매일·판매량은 <strong>오픈일부터 ${end}까지 누적</strong>입니다. 엑셀 "신규점" 시트(복사·붙여넣기용 서식)에도 같은 목록이 있습니다.</div>${tbTable(nsHead(T).map(h => h.replace(/\s*\n/g, ' ')), rows)}</div>`;
+}
+// 엑셀 "신규점" 시트 — 회색 헤더·흰색 가는 테두리·맑은 고딕 12·가운데 정렬(붙여넣기용). 비고 열은 서식 없이 비워 둔다.
+function nsSheet(c, start, end, T) {
+  const L = nsList(c, start, end, T), F = { name: '맑은 고딕', sz: 12 }, W = { style: 'thin', color: { rgb: 'FFFFFF' } }, BD = { top: W, bottom: W, left: W, right: W };
+  const hs = { font: { ...F, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '7F7F7F' } }, border: BD, alignment: { horizontal: 'center', vertical: 'center' } };
+  const bs = { font: F, border: BD, alignment: { horizontal: 'center', vertical: 'center' } }, ps = { font: F, alignment: { vertical: 'center' } };
+  const H = nsHead(T), aoa = [H.map((h, i) => ({ v: h, t: 's', s: i === 9 ? ps : i === 8 ? { ...hs, alignment: { ...hs.alignment, wrapText: true } } : hs }))];
+  L.forEach(a => aoa.push([a.launch, a.code, a.name, a.team, a.ac, a.first, a.days, a.qty, a.avg, a.closed ? '폐점' : ''].map((v, i) => ({ v, t: typeof v === 'number' ? 'n' : 's', s: i === 9 ? ps : bs }))));
+  if (!L.length) aoa.push([{ v: `${end}까지 조회 기간이 걸친 달에 ${T.name} 오픈일이 있는 신규 가맹점이 없습니다.`, t: 's', s: ps }]);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [12.78, 11.78, 14.33, 4.33, 8.11, 14.33, 13.66, 16.33, 29, 5.11].map(w => ({ wch: Math.round((w - 0.71) * 100) / 100 }));
+  ws['!rows'] = [{ hpt: 34.5 }];
+  return ws;
 }
 function pzTeamCard(c) {
   const rows = Object.entries(c.teams).sort((a, b) => b[1].qty - a[1].qty).map(([t, v]) => [esc(t), fmtNum(v.handledDays / (c.dates.length || 1)), fmtNum(v.qty), pzF1(v.openDays ? v.qty / v.openDays : 0)]);
@@ -9966,11 +9981,7 @@ function bfQuickSummary0(c) {
 function downloadPizzaTracking() {
   if (!pizzaLast) { alert('먼저 "조회"를 눌러주세요.'); return; }
   const { c, start, end } = pizzaLast, wb = XLSX.utils.book_new();
-  { const L = pzNewStores(c, start, end), aoa = [['피자 오픈일', '요일', '해당월', '구분', 'E점포코드', '피자점포코드', '매장명', '형태', '팀', '담당 AC', '첫 판매일(누적)', '판매일수(누적)', '피자 판매량(누적)', '판매일수 대비 평균 피자 판매량', '비고']];
-    L.forEach(a => aoa.push([a.launch, DOW_KO[dowOf(a.launch)], a.month, a.inRange ? '조회기간 내 신규' : '이전 신규(해당월)', a.code, a.pizzaCode, a.name, a.only ? '피자단독' : '샵앤샵', a.team, a.ac, a.first, a.days, a.qty, a.days ? Math.round(a.qty / a.days * 10) / 10 : 0, a.closed ? '폐점' : '']));
-    if (!L.length) aoa.push([`${end}까지 조회 기간이 걸친 달에 피자 오픈일이 있는 신규 가맹점이 없습니다.`]);
-    const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 12 }, { wch: 6 }, { wch: 9 }, { wch: 16 }, { wch: 11 }, { wch: 12 }, { wch: 22 }, { wch: 9 }, { wch: 8 }, { wch: 10 }, { wch: 12 }, { wch: 9 }, { wch: 14 }, { wch: 16 }, { wch: 8 }];
-    XLSX.utils.book_append_sheet(wb, ws, '신규점'); }
+  XLSX.utils.book_append_sheet(wb, nsSheet(c, start, end, NS_TYPES.pz), '신규점');
   // 공유받은 P.mix 파일 "일자별 raw" 형식 — 매장×일자 한 줄(총매출·맘스터치·맘스피자는 부가세 제외)
   { const H = ['일자', '주차', 'E점포코드', '피자점포코드', 'E점포코드', '피자점포코드', '피자 오픈일', '매장명', '팀', '담당 AC', '양도양수 구분', '포함구분', '총매출', '맘스터치', '맘스피자', '피자비중', '피자 수량', '조각피자 매출', '조각피자 수량', '직가맹 구분', '', '조각피자 제외 수량', '조각피자 제외 매출', '', 'month', '싱글', '홀피자'];
     const aoa = [H];
@@ -10164,6 +10175,7 @@ async function makeBeefTracking() {
     }
     const revBy = {}; have.forEach(d => { if ((pzRevVer[d] || 0) >= 4) revBy[d] = pzRevCache[d]; });
     const c = beefTrackCompute(have, byDate, info, siLog, revBy); c._IM = info.map; c.noRevDays = have.filter(d => !revBy[d]);
+    try { c._newCum = await nsCum(c, start, end, info, NS_TYPES.bf); } catch (e) { console.error('비프 신규점 누적 실패', e); }
     beefLast = { c, start, end };
     let html = '';
     if (!Object.values(info.map).some(v => v.beefLaunch)) html += '<div class="card"><span class="pill pill-bad">비프 런칭일 없음</span> 올려둔 매장운영현황에 F열 "BEEF 여부(런칭일)"가 저장돼 있지 않습니다. 매장운영현황을 ⑧ 탭에 다시 올려주세요(같은 적용일로 올리면 덮어씁니다).</div>';
@@ -10174,7 +10186,7 @@ async function makeBeefTracking() {
     html += `<div class="card"><h2>팀별 (가맹점)</h2>${tbTable(['팀', '평균 취급점', '비프 판매량', '점일(영업점)'], trs)}</div>`;
     const miss = dates.filter(d => !have.includes(d));
     html += `<div class="note" style="margin:8px 0;">매장 ${fmtNum(Object.keys(info.map).length)}개 · 비프 런칭일 미등록 ${fmtNum(c.noLaunch)}개(취급점에서 제외) · 가맹점현황 월: ${esc(info.months.join(', '))}${miss.length ? ` · 저장된 일별 대조가 없는 날 ${miss.length}일(제외)` : ''}${c.noRevDays.length ? ` · 비프 매출을 만들지 못한 날 ${c.noRevDays.length}일(P.mix에서 제외)` : ''}</div>`;
-    wrap.innerHTML = bfQuickSummary(c) + `<details style="margin:8px 0;"><summary style="cursor:pointer; font-size:13px;">화면에서 상세 보기 (일별·주별·매장별 — 엑셀에 모두 들어 있습니다)</summary>${html}</details>`;
+    wrap.innerHTML = bfQuickSummary(c) + nsCard(c, start, end, NS_TYPES.bf) + `<details style="margin:8px 0;"><summary style="cursor:pointer; font-size:13px;">화면에서 상세 보기 (일별·주별·매장별 — 엑셀에 모두 들어 있습니다)</summary>${html}</details>`;
     st.innerHTML = `<span class="pill pill-ok">✓ ${have.length}일 계산</span> ${start} ~ ${end}`;
   } catch (err) { st.innerHTML = `<span class="pill pill-bad">✗ 실패</span> ${esc(err.message)}`; console.error(err); }
   finally { heavyJob = null; }
@@ -10182,6 +10194,7 @@ async function makeBeefTracking() {
 function downloadBeefTracking() {
   if (!beefLast) { alert('먼저 "조회"를 눌러주세요.'); return; }
   const { c, start, end } = beefLast, K = c.subKeys, wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, nsSheet(c, start, end, NS_TYPES.bf), '신규점');
   { const aoa = [['일자', '주차', 'E점포코드', '피자점포코드', '비프 오픈일', '매장명', '팀', '담당 AC', '포함구분', '직가맹 구분', '영업', '총매출(VAT제외)', '비프매출(VAT제외)', 'P.mix', '비프 수량', ...K, 'month']];
     const line = (r, kind) => aoa.push([toExcelSerialDate(r.date), pzWeekLabel(r.date), r.code, r.pizzaCode, r.launch, r.name, r.team, r.ac, kind, r.seg === '직영팀' ? '직영점' : '가맹점', r.open ?? '', Math.round(r.rev || 0), Math.round(r.bfRev || 0), r.rev ? Math.round(r.bfRev / r.rev * 10000) / 10000 : '', r.qty, ...K.map(k => r.subs[k] || 0), +r.date.slice(5, 7)]);
     c.rows.slice().sort((x, y) => x.date.localeCompare(y.date)).forEach(r => line(r, '포함'));
