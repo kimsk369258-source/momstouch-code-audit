@@ -10422,6 +10422,7 @@ function renderSssg() {
 //   행 = [매장코드, 오픈시간, 마감시간, 실매출액]  (시간은 "HH:MM:SS" 문자열, 없으면 "")
 // ==========================================================================
 const OH_CUT = 360; // 이 시각(06:00) 이전 마감은 다음날 마감으로 본다
+const hmSec = t => { if (!t) return null; const m = String(t).match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+(m[3] || 0)) : null; };
 const hmMin = t => { if (!t) return null; const m = String(t).match(/^(\d{1,2}):(\d{2})/); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 const minHm = m => m == null ? '' : String(Math.floor((m % 1440) / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 function ohHeaderOf(json) {
@@ -10536,14 +10537,16 @@ async function runHoursCheck() {
         const v = info.map[code]; if (!v) { noRoster.add(code); return; }
         if (isTestStore(code, v.name) || closedOn(code, d)) return;
         const h = v.hrs, so = h ? hmMin(wk ? h.eo : h.wo) : null, sc0 = h ? hmMin(wk ? h.ec : h.wc) : null;
-        const ao = hmMin(op), ac0 = hmMin(cl);
+        const ao = hmMin(op), ac0 = hmMin(cl), aos = hmSec(op), acs0 = hmSec(cl);
         let sc = sc0 == null ? null : (sc0 < OH_CUT || (so != null && sc0 <= so) ? sc0 + 1440 : sc0);
         let ac = ac0 == null ? null : (ac0 < OH_CUT || (ao != null && ac0 <= ao) ? ac0 + 1440 : ac0);
         const unopened = ao == null, std = so != null && sc != null;
         if (!std) noStd++;
-        const lateOpen = std && !unopened && ao > so + tol ? ao - so : 0, earlyClose = std && ac != null && ac < sc - tol ? sc - ac : 0;
+        const acs = acs0 == null ? null : (ac0 >= OH_CUT && ac === ac0 ? acs0 : acs0 + 86400);
+        const lateSec = std && !unopened && aos > so * 60 + tol * 60 ? aos - so * 60 : 0, earlySec = std && acs != null && acs < sc * 60 - tol * 60 ? sc * 60 - acs : 0;
+        const lateOpen = lateSec ? Math.max(1, Math.round(lateSec / 60)) : 0, earlyClose = earlySec ? Math.max(1, Math.round(earlySec / 60)) : 0;
         rows.push({ date: d, dow: DOW_KO[dow], kind: wk ? '주말' : '평일', code, name: v.name || '', team: v.team || '', ac: v.ac || '', open: op, close: cl, sales: sales || 0, stdOpen: so == null ? '' : minHm(so), stdClose: sc == null ? '' : minHm(sc), unopened, noStd: !std,
-          lateOpen, earlyClose, opMin: ac != null && ao != null ? ac - ao : null });
+          lateOpen, earlyClose, lateSec, earlySec, opSec: acs != null && aos != null ? acs - aos : null, opMin: ac != null && ao != null ? ac - ao : null });
       });
     }
     ohLast = { start, end, tol, rows, noData, noRoster: [...noRoster], noStd, days };
@@ -10561,14 +10564,15 @@ function downloadHoursCheck() {
   const R = ohLast; if (!R) { alert('먼저 "조회"를 실행하세요.'); return; }
   const F = { name: '맑은 고딕', sz: 11 }, W = { style: 'thin', color: { rgb: '000000' } }, BD = { top: W, bottom: W, left: W, right: W };
   const hs = { font: { ...F, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '7F7F7F' } }, border: BD, alignment: { horizontal: 'center', vertical: 'center', wrapText: true } }, bs = { font: F, border: BD, alignment: { horizontal: 'center', vertical: 'center' } };
-  const sheet = (head, body, widths) => { const aoa = [head.map(h => ({ v: h, t: 's', s: hs })), ...body.map(r => r.map(v => ({ v, t: typeof v === 'number' ? 'n' : 's', s: bs })))]; const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = widths.map(w => ({ wch: w })); ws['!rows'] = [{ hpt: 32 }]; return ws; };
+  const sheet = (head, body, widths) => { const aoa = [head.map(h => ({ v: h, t: 's', s: hs })), ...body.map(r => r.map(v => v && typeof v === 'object' ? { v: v.n, t: 'n', z: v.z, s: bs } : { v, t: typeof v === 'number' ? 'n' : 's', s: bs }))]; const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = widths.map(w => ({ wch: w })); ws['!rows'] = [{ hpt: 32 }]; return ws; };
+  const tm = t => { const x = hmSec(t); return x == null ? '' : { n: (x % 86400) / 86400, z: 'hh:mm:ss' }; };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, sheet(['E점포코드', '매장명', '팀', '담당 AC', '조회일수', '오픈 미준수(일)', '평균 지연(분)', '마감 미준수(일)', '평균 조기(분)', '미오픈(일)'],
     R.stores.map(a => [a.code, a.name, a.team, a.ac, a.days, a.late, a.late ? Math.round(a.lateMin / a.late) : 0, a.early, a.early ? Math.round(a.earlyMin / a.early) : 0, a.un]), [12, 22, 7, 10, 10, 14, 13, 14, 13, 10]), '매장별 요약');
-  XLSX.utils.book_append_sheet(wb, sheet(['일자', '요일', '평일/주말', 'E점포코드', '매장명', '팀', '담당 AC', '실제 오픈', '실제 마감', '운영시간', '기준 오픈', '기준 마감', '①오픈시간 미준수(분)', '②마감시간 미준수(분)', '구분', '실매출액'],
-    R.rows.map(r => [r.date, r.dow, r.kind, r.code, r.name, r.team, r.ac, r.open, r.close, r.opMin == null ? '' : `${Math.floor(r.opMin / 60)}시간${r.opMin % 60}분`, r.stdOpen, r.stdClose, r.lateOpen, r.earlyClose, r.unopened ? '미오픈' : r.noStd ? '기준없음' : (r.lateOpen || r.earlyClose) ? '미준수' : '준수', r.sales]),
+  XLSX.utils.book_append_sheet(wb, sheet(['일자', '요일', '평일/주말', 'E점포코드', '매장명', '팀', '담당 AC', '실제 오픈', '실제 마감', '운영시간', '기준 오픈', '기준 마감', '①오픈시간 미준수', '②마감시간 미준수', '구분', '실매출액'],
+    R.rows.map(r => [r.date, r.dow, r.kind, r.code, r.name, r.team, r.ac, tm(r.open), tm(r.close), r.opSec == null ? '' : { n: r.opSec / 86400, z: '[h]:mm:ss' }, tm(r.stdOpen), tm(r.stdClose), r.lateSec ? { n: r.lateSec / 86400, z: '[h]:mm:ss' } : '', r.earlySec ? { n: r.earlySec / 86400, z: '[h]:mm:ss' } : '', r.unopened ? '미오픈' : r.noStd ? '기준없음' : (r.lateOpen || r.earlyClose) ? '미준수' : '준수', r.sales]),
     [12, 6, 9, 12, 22, 7, 10, 11, 11, 12, 10, 10, 18, 18, 9, 12]), '일자별 raw');
-  const info = [['영업시간 준수 현황'], ['기간', `${R.start} ~ ${R.end}`], ['허용 오차(분)', R.tol], ['기준', '월~금 = 가맹점현황 AG~AH(평일 오픈·마감), 토·일 = AI~AJ(주말 오픈·마감)'], ['① 오픈시간 미준수', '실제 오픈이 기준 오픈보다 늦음(분 = 지연)'], ['② 마감시간 미준수', '실제 마감이 기준 마감보다 빠름(분 = 조기). 06:00 이전 마감은 다음날로 계산'], ['미오픈', '해당 일자에 오픈시간이 없는 매장'], ['저장된 자료 없는 날', R.noData.join(', ') || '없음'], ['기준시간 없는 매장일', R.noStd]];
+  const info = [['영업시간 준수 현황'], ['기간', `${R.start} ~ ${R.end}`], ['허용 오차(분)', R.tol], ['기준', '월~금 = 가맹점현황 AG~AH(평일 오픈·마감), 토·일 = AI~AJ(주말 오픈·마감)'], ['① 오픈시간 미준수', '실제 오픈이 기준 오픈보다 늦음(시:분:초 = 지연, 준수면 빈칸)'], ['② 마감시간 미준수', '실제 마감이 기준 마감보다 빠름(시:분:초 = 조기, 준수면 빈칸). 06:00 이전 마감은 다음날로 계산'], ['미오픈', '해당 일자에 오픈시간이 없는 매장'], ['저장된 자료 없는 날', R.noData.join(', ') || '없음'], ['기준시간 없는 매장일', R.noStd]];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(info), '안내');
   XLSX.writeFile(wb, `영업시간_준수현황_${R.start}_${R.end}.xlsx`);
 }
