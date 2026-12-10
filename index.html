@@ -9960,9 +9960,9 @@ function nsList(c, start, end, T) {
 // 열 정의: [헤더, 값 함수, 숫자서식, 열너비]. 비고는 항상 마지막(서식 없음).
 function nsCols(T, noNote) {
   const base = [[`${T.name} 오픈일`, a => a.launch, null, 12.78], ['E점포코드', a => a.code, null, 11.78], ['매장명', a => a.name, null, 14.33], ['팀', a => a.team, null, 4.33], ['담당 AC', a => a.ac, null, 8.11],
-    ['첫 판매일(누적)', a => a.first, null, 14.33], ['판매일수(누적)', a => a.days, null, 13.66], [`${T.name} 판매량(누적)`, a => a.qty, '#,##0', 16.33], [`판매일수 대비 \n평균 ${T.name} 판매량`, a => a.avg, '0.0', 29]];
-  const pz = [['총매출(누적)', a => a.rev, '#,##0', 14], ['맘스터치(누적)', a => a.mom, '#,##0', 14], ['맘스피자(누적)', a => a.trev, '#,##0', 14], ['P.mix', a => a.ratio, '0.0%', 10], ['싱글(누적)', a => a.single, '#,##0', 11], ['홀피자(누적)', a => a.whole, '#,##0', 12]];
-  const bf = [['총매출(누적)', a => a.rev, '#,##0', 14], ['비프매출(누적)', a => a.trev, '#,##0', 14], ['P.mix', a => a.ratio, '0.0%', 10]];
+    ['판매일\n시작일', a => a.first, null, 14.33], ['판매일수', a => a.days, null, 11], [`${T.name} 판매량`, a => a.qty, '#,##0', 13], [`판매일수 대비\n평균 ${T.name} 판매량`, a => a.avg, '0.0', 20]];
+  const pz = [['총매출', a => a.rev, '#,##0', 14], ['맘스터치', a => a.mom, '#,##0', 14], ['맘스피자', a => a.trev, '#,##0', 14], ['P.mix', a => a.ratio, '0.0%', 10], ['홀피자', a => a.whole, '#,##0', 12], ['싱글피자', a => a.single, '#,##0', 12]];
+  const bf = [['총매출', a => a.rev, '#,##0', 14], ['비프매출', a => a.trev, '#,##0', 14], ['P.mix', a => a.ratio, '0.0%', 10]];
   return [...base, ...(T.single ? pz : bf), ...(noNote ? [] : [['비고', a => a.note, null, 5.11]])];
 }
 function nsCard(c, start, end, T) {
@@ -9978,12 +9978,13 @@ function nsSheet(c, start, end, T) {
   const L = nsList(c, start, end, T), cols = nsCols(T, true), last = -1, F = { name: '맑은 고딕', sz: 12 }, W = { style: 'thin', color: { rgb: '000000' } }, BD = { top: W, bottom: W, left: W, right: W };
   const hs = { font: { ...F, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '7F7F7F' } }, border: BD, alignment: { horizontal: 'center', vertical: 'center', wrapText: true } };
   const bs = { font: F, border: BD, alignment: { horizontal: 'center', vertical: 'center' } }, ps = { font: F, alignment: { vertical: 'center' } };
-  const aoa = [cols.map((col, i) => ({ v: col[0], t: 's', s: i === last ? ps : hs }))];
+  const m1 = +start.slice(5, 7), m2 = +end.slice(5, 7), title = `■ ${m1 === m2 ? m1 : m1 + '~' + m2}월 신규점 ${T.name}판매 누적 실적 현황(~${end.slice(5, 7)}/${end.slice(8, 10)})`, ts = { font: { ...F, sz: 14, bold: true }, alignment: { horizontal: 'left', vertical: 'center' } };
+  const aoa = [[{ v: title, t: 's', s: ts }], cols.map((col, i) => ({ v: col[0], t: 's', s: i === last ? ps : hs }))];
   L.forEach(a => aoa.push(cols.map((col, i) => { const v = col[1](a), cell = { v, t: typeof v === 'number' ? 'n' : 's', s: i === last ? ps : bs }; if (col[2] && typeof v === 'number') cell.z = col[2]; return cell; })));
   if (!L.length) aoa.push([{ v: `${end}까지 조회 기간이 걸친 달에 ${T.name} 오픈일이 있는 신규 가맹점이 없습니다.`, t: 's', s: ps }]);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = cols.map(col => ({ wch: Math.round((col[3] - 0.71) * 100) / 100 }));
-  ws['!rows'] = [{ hpt: 34.5 }];
+  ws['!rows'] = [{ hpt: 24 }, { hpt: 34.5 }];
   return ws;
 }
 function pzTeamCard(c) {
