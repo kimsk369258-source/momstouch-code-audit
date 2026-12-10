@@ -9918,8 +9918,9 @@ function pzTypeView(c, seg, only) {
 }
 // ── 신규점 (피자·비프 공통) ─────────────────────────────────────────────────────
 // 조회 기간이 걸친 달(해당월)에 오픈일(가맹운영현황 "피자/BEEF 여부(런칭일)")이 있고 조회 종료일까지 오픈한 가맹점. 직영 제외.
-// 첫 판매일·판매일수·판매량은 오픈일부터 조회 종료일까지 누적(조회 시작일 전 구간은 저장된 일별 대조에서 따로 읽는다).
-const NS_TYPES = { pz: { key: 'pizzaLaunch', cat: '피자', name: '피자' }, bf: { key: 'beefLaunch', cat: '비프', name: '비프' } };
+// 판매일·판매량·매출은 오픈일부터 조회 종료일까지 누적(조회 시작일 전 구간은 저장된 일별 대조·매장별 매출에서 따로 읽는다).
+// 피자: 총매출·맘스터치(= 총매출 − 피자매출, 피자단독 점포는 0)·맘스피자(= 피자매출)·피자비중 + 싱글·홀피자. 비프: 총매출·비프매출·비프비중(P.mix).
+const NS_TYPES = { pz: { key: 'pizzaLaunch', cat: '피자', name: '피자', revIdx: 1, revKey: 'pzRev', single: true }, bf: { key: 'beefLaunch', cat: '비프', name: '비프', revIdx: 3, revKey: 'bfRev', single: false } };
 function nsCodes(c, start, end, T) {
   const IM = c._IM || {};
   return Object.keys(IM).filter(k => { const v = IM[k], l = v && v[T.key]; return l && l.slice(0, 7) >= start.slice(0, 7) && l.slice(0, 7) <= end.slice(0, 7) && l <= end && !isTestStore(k, v.name) && pzSegOf(v) === '가맹점'; });
@@ -9927,39 +9928,61 @@ function nsCodes(c, start, end, T) {
 async function nsCum(c, start, end, info, T) {
   const IM = c._IM || {}, alias = buildAliasMap(info), cum = {}, per = {}, codes = nsCodes(c, start, end, T);
   if (!codes.length) return cum;
-  const set = new Set(codes), add = (code, d, q) => { if (!set.has(code) || d < IM[code][T.key] || !(q > 0)) return; const m = per[code] || (per[code] = {}); m[d] = (m[d] || 0) + q; };
-  c.rows.forEach(r => add(r.code, r.date, r.qty));
-  const minL = codes.reduce((m, k) => IM[k][T.key] < m ? IM[k][T.key] : m, start);
+  const set = new Set(codes), day = (code, d) => { const m = per[code] || (per[code] = {}); return m[d] || (m[d] = { qty: 0, single: 0, rev: 0, trev: 0 }); };
+  const ok = (code, d) => set.has(code) && d >= IM[code][T.key];
+  c.rows.forEach(r => { if (!ok(r.code, r.date)) return; const x = day(r.code, r.date); x.qty += r.qty || 0; x.single += r.single || 0; x.rev += r.rev || 0; x.trev += r[T.revKey] || 0; });
+  const minL = codes.reduce((m, k) => IM[k][T.key] < m ? IM[k][T.key] : m, start), revMiss = [];
   if (minL < start) {
-    const { byDate } = await loadCategoryQtyForRange(minL, addDaysStr(start, -1));
-    Object.keys(byDate).forEach(d => (byDate[d] || []).forEach(e => { if (e.cat === T.cat) add(alias[e.storeCode] || e.storeCode, d, Number(e.qty) || 0); }));
+    const { dates, byDate } = await loadCategoryQtyForRange(minL, addDaysStr(start, -1)), have = (dates || Object.keys(byDate)).filter(d => byDate[d] && byDate[d].length);
+    await loadPzRev(have);
+    have.forEach(d => {
+      (byDate[d] || []).forEach(e => { const code = alias[e.storeCode] || e.storeCode; if (e.cat !== T.cat || !ok(code, d)) return; const q = Number(e.qty) || 0, x = day(code, d); x.qty += q; if (T.single && /싱글/.test(e.detail1 || '')) x.single += q; });
+      const rv = pzRevCache[d]; if (!rv) { revMiss.push(d); return; }
+      Object.entries(rv).forEach(([c0, a]) => { const code = alias[c0] || c0; if (!ok(code, d)) return; const x = day(code, d); x.rev += a[0] / 1.1; x.trev += (a[T.revIdx] || 0) / 1.1; });
+    });
   }
-  codes.forEach(k => { const ds = Object.keys(per[k] || {}).sort(); cum[k] = { first: ds[0] || '', days: ds.length, qty: ds.reduce((a, d) => a + per[k][d], 0) }; });
+  codes.forEach(k => {
+    const ds = Object.keys(per[k] || {}).sort(), o = { first: '', days: 0, qty: 0, single: 0, rev: 0, trev: 0, miss: revMiss.filter(d => d >= IM[k][T.key]).length };
+    ds.forEach(d => { const x = per[k][d]; if (x.qty > 0) { o.days++; if (!o.first) o.first = d; } o.qty += x.qty; o.single += x.single; o.rev += x.rev; o.trev += x.trev; });
+    cum[k] = o;
+  });
   return cum;
 }
 function nsList(c, start, end, T) {
   const IM = c._IM || {}, cum = c._newCum || {};
-  return nsCodes(c, start, end, T).map(k => { const v = IM[k], a = cum[k] || { qty: 0, first: '', days: 0 }; return { code: k, name: v.name || '', team: v.team || '', ac: v.ac || '', launch: v[T.key], inRange: v[T.key] >= start, qty: a.qty, first: a.first, days: a.days, avg: a.days ? Math.round(a.qty / a.days * 10) / 10 : 0, closed: closedOn(k, end) }; })
-    .sort((x, y) => x.launch.localeCompare(y.launch) || x.code.localeCompare(y.code));
+  return nsCodes(c, start, end, T).map(k => {
+    const v = IM[k], a = cum[k] || { qty: 0, first: '', days: 0, single: 0, rev: 0, trev: 0, miss: 0 }, only = T.single && pzIsOnly(k, v);
+    return { code: k, name: v.name || '', team: v.team || '', ac: v.ac || '', launch: v[T.key], inRange: v[T.key] >= start, qty: a.qty, first: a.first, days: a.days, avg: a.days ? Math.round(a.qty / a.days * 10) / 10 : 0,
+      rev: Math.round(a.rev), mom: only ? 0 : Math.round(a.rev - a.trev), trev: Math.round(a.trev), ratio: a.rev ? a.trev / a.rev : 0, single: a.single, whole: a.qty - a.single,
+      note: [closedOn(k, end) ? '폐점' : '', a.miss ? `매출 ${a.miss}일 누락` : ''].filter(Boolean).join(' · ') };
+  }).sort((x, y) => x.launch.localeCompare(y.launch) || x.code.localeCompare(y.code));
 }
-const nsHead = T => [`${T.name} 오픈일`, 'E점포코드', '매장명', '팀', '담당 AC', '첫 판매일(누적)', '판매일수(누적)', `${T.name} 판매량(누적)`, `판매일수 대비 \n평균 ${T.name} 판매량`, '비고'];
+// 열 정의: [헤더, 값 함수, 숫자서식, 열너비]. 비고는 항상 마지막(서식 없음).
+function nsCols(T) {
+  const base = [[`${T.name} 오픈일`, a => a.launch, null, 12.78], ['E점포코드', a => a.code, null, 11.78], ['매장명', a => a.name, null, 14.33], ['팀', a => a.team, null, 4.33], ['담당 AC', a => a.ac, null, 8.11],
+    ['첫 판매일(누적)', a => a.first, null, 14.33], ['판매일수(누적)', a => a.days, null, 13.66], [`${T.name} 판매량(누적)`, a => a.qty, '#,##0', 16.33], [`판매일수 대비 \n평균 ${T.name} 판매량`, a => a.avg, '0.0', 29]];
+  const pz = [['총매출(누적)', a => a.rev, '#,##0', 14], ['맘스터치(누적)', a => a.mom, '#,##0', 14], ['맘스피자(누적)', a => a.trev, '#,##0', 14], ['피자비중', a => a.ratio, '0.0%', 10], ['싱글(누적)', a => a.single, '#,##0', 11], ['홀피자(누적)', a => a.whole, '#,##0', 12]];
+  const bf = [['총매출(누적)', a => a.rev, '#,##0', 14], ['비프매출(누적)', a => a.trev, '#,##0', 14], ['비프비중(P.mix)', a => a.ratio, '0.0%', 14]];
+  return [...base, ...(T.single ? pz : bf), ['비고', a => a.note, null, 5.11]];
+}
 function nsCard(c, start, end, T) {
   const L = nsList(c, start, end, T), hd = `${start.slice(0, 7)}${end.slice(0, 7) !== start.slice(0, 7) ? ' ~ ' + end.slice(0, 7) : ''}`;
   if (!L.length) return `<div class="card"><h2>${T.name} 신규점 <span class="note">(${hd} 오픈 가맹점)</span></h2><span class="pill pill-neutral">${end}까지 이 달에 ${T.name} 오픈일이 있는 신규 가맹점이 없습니다.</span></div>`;
-  const n = L.filter(a => a.inRange).length;
-  const rows = L.map(a => [a.launch, a.code, esc(a.name), esc(a.team), esc(a.ac), a.first || '–', fmtNum(a.days), fmtNum(a.qty), a.days ? pzF1(a.avg) : '–', a.closed ? '폐점' : '']);
-  return `<div class="card"><h2>${T.name} 신규점 <span class="pill pill-ok">${L.length}곳</span> <span class="note">(${hd} 오픈 · 조회기간 내 신규 ${n}곳)</span></h2><div class="note">가맹운영현황의 ${T.name} 오픈일이 조회 기간이 걸친 달에 있고 ${end} 이전인 가맹점입니다(직영 제외). 판매일·판매량은 <strong>오픈일부터 ${end}까지 누적</strong>입니다. 엑셀 "신규점" 시트(복사·붙여넣기용 서식)에도 같은 목록이 있습니다.</div>${tbTable(nsHead(T).map(h => h.replace(/\s*\n/g, ' ')), rows)}</div>`;
+  const n = L.filter(a => a.inRange).length, cols = nsCols(T), miss = L.some(a => a.note.includes('누락'));
+  const fmt = (col, a) => { const v = col[1](a); return col[2] === '0.0%' ? (a.rev ? (v * 100).toFixed(1) + '%' : '–') : col[2] === '0.0' ? (a.days ? pzF1(v) : '–') : typeof v === 'number' ? fmtNum(v) : (esc(String(v)) || (col[0] === '첫 판매일(누적)' ? '–' : '')); };
+  const rows = L.map(a => cols.map(col => fmt(col, a)));
+  return `<div class="card"><h2>${T.name} 신규점 <span class="pill pill-ok">${L.length}곳</span> <span class="note">(${hd} 오픈 · 조회기간 내 신규 ${n}곳)</span></h2><div class="note">가맹운영현황의 ${T.name} 오픈일이 조회 기간이 걸친 달에 있고 ${end} 이전인 가맹점입니다(직영 제외). 판매일·판매량·매출은 <strong>오픈일부터 ${end}까지 누적</strong>입니다(매출은 부가세 제외).${miss ? ' 저장된 매장별 매출이 없는 날은 매출에서 빠져 비고에 표시했습니다.' : ''} 엑셀 "신규점" 시트(복사·붙여넣기용 서식)에도 같은 목록이 있습니다.</div>${tbTable(cols.map(col => col[0].replace(/\s*\n/g, ' ')), rows)}</div>`;
 }
 // 엑셀 "신규점" 시트 — 회색 헤더·흰색 가는 테두리·맑은 고딕 12·가운데 정렬(붙여넣기용). 비고 열은 서식 없이 비워 둔다.
 function nsSheet(c, start, end, T) {
-  const L = nsList(c, start, end, T), F = { name: '맑은 고딕', sz: 12 }, W = { style: 'thin', color: { rgb: 'FFFFFF' } }, BD = { top: W, bottom: W, left: W, right: W };
-  const hs = { font: { ...F, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '7F7F7F' } }, border: BD, alignment: { horizontal: 'center', vertical: 'center' } };
+  const L = nsList(c, start, end, T), cols = nsCols(T), last = cols.length - 1, F = { name: '맑은 고딕', sz: 12 }, W = { style: 'thin', color: { rgb: 'FFFFFF' } }, BD = { top: W, bottom: W, left: W, right: W };
+  const hs = { font: { ...F, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '7F7F7F' } }, border: BD, alignment: { horizontal: 'center', vertical: 'center', wrapText: true } };
   const bs = { font: F, border: BD, alignment: { horizontal: 'center', vertical: 'center' } }, ps = { font: F, alignment: { vertical: 'center' } };
-  const H = nsHead(T), aoa = [H.map((h, i) => ({ v: h, t: 's', s: i === 9 ? ps : i === 8 ? { ...hs, alignment: { ...hs.alignment, wrapText: true } } : hs }))];
-  L.forEach(a => aoa.push([a.launch, a.code, a.name, a.team, a.ac, a.first, a.days, a.qty, a.avg, a.closed ? '폐점' : ''].map((v, i) => ({ v, t: typeof v === 'number' ? 'n' : 's', s: i === 9 ? ps : bs }))));
+  const aoa = [cols.map((col, i) => ({ v: col[0], t: 's', s: i === last ? ps : hs }))];
+  L.forEach(a => aoa.push(cols.map((col, i) => { const v = col[1](a), cell = { v, t: typeof v === 'number' ? 'n' : 's', s: i === last ? ps : bs }; if (col[2] && typeof v === 'number') cell.z = col[2]; return cell; })));
   if (!L.length) aoa.push([{ v: `${end}까지 조회 기간이 걸친 달에 ${T.name} 오픈일이 있는 신규 가맹점이 없습니다.`, t: 's', s: ps }]);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [12.78, 11.78, 14.33, 4.33, 8.11, 14.33, 13.66, 16.33, 29, 5.11].map(w => ({ wch: Math.round((w - 0.71) * 100) / 100 }));
+  ws['!cols'] = cols.map(col => ({ wch: Math.round((col[3] - 0.71) * 100) / 100 }));
   ws['!rows'] = [{ hpt: 34.5 }];
   return ws;
 }
