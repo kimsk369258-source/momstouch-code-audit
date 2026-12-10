@@ -316,7 +316,7 @@
 
     <div class="card">
       <h2>매장 오픈·마감 현황(월별) 업로드</h2>
-      <div class="card-sub">POS "매장 오픈 마감 현황(월별)" 상세 엑셀(일자·매장코드·오픈시간·마감시간)을 올리면 <strong>일자별로 저장</strong>합니다. 같은 날짜를 다시 올리면 덮어씁니다. 영업시간 준수 여부는 ⑤ 데이터 추출 탭 "영업시간 준수 현황"에서 가맹점현황(⑧ 탭) 영업시간 기준으로 추출합니다.</div>
+      <div class="card-sub">POS "매장 오픈 마감 현황(월별)" 상세 엑셀(일자·매장코드·오픈시간·마감시간)을 올리면 날짜별로 미리 보여주고, <strong>"저장" 버튼을 눌러야 일자별로 저장</strong>됩니다(③ 이력 탭에 표시). 같은 날짜를 다시 저장하면 덮어씁니다. 영업시간 준수 여부는 ⑤ 데이터 추출 탭 "영업시간 준수 현황"에서 가맹점현황(⑧ 탭) 영업시간 기준으로 추출합니다.</div>
       <div class="drop-zone" id="ohDropZone">
         <div class="dz-icon">🕘</div>
         <div class="dz-text">매장 오픈 마감 현황(월별) 엑셀을 여기로 드래그하거나 클릭</div>
@@ -409,6 +409,17 @@
       </div>
       <div id="hrHistNote" class="note" style="margin-bottom:6px;"></div>
       <div class="table-wrap"><table id="hrHistTable"><thead></thead><tbody></tbody></table></div>
+    </div>
+
+    <div class="card">
+      <h2>매장 오픈·마감 현황 저장 이력</h2>
+      <div class="card-sub">② 일별 대조에서 "오픈·마감 현황 저장"한 날짜 목록입니다. 같은 날짜를 다시 저장하면 덮어씁니다.</div>
+      <div class="toolbar" style="gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+        <div id="ohHistMonths" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
+        <button class="btn btn-ghost btn-sm" onclick="renderOhHistory(true)">🔄 새로고침</button>
+      </div>
+      <div id="ohHistNote" class="note" style="margin-bottom:6px;"></div>
+      <div class="table-wrap"><table id="ohHistTable"><thead></thead><tbody></tbody></table></div>
     </div>
 
     <div id="historyDetail"></div>
@@ -1182,7 +1193,7 @@ function unwrapDoc(data) {
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     if (btn.dataset.tab === 'trend') setTimeout(() => { try { initTrendTab(); } catch (e) { /* 아직 준비 전 */ } }, 0);
-    if (btn.dataset.tab === 'history') setTimeout(() => { try { renderChanHistory(true); } catch (e) { /* 무시 */ } try { renderHrHistory(true); } catch (e) { /* 무시 */ } }, 0);
+    if (btn.dataset.tab === 'history') setTimeout(() => { try { renderChanHistory(true); } catch (e) { /* 무시 */ } try { renderHrHistory(true); } catch (e) { /* 무시 */ } try { renderOhHistory(true); } catch (e) { /* 무시 */ } }, 0);
     if (btn.dataset.tab === 'extract') setTimeout(() => { try { extractFilterInit(); } catch (e) { /* 기준표 준비 전 */ } try { renderHrSavedInfo(); } catch (e) { /* 무시 */ } try { initPizzaTab(); } catch (e) { /* 아직 준비 전 */ } }, 0);
     if (btn.dataset.tab === 'storeinfo') setTimeout(() => { try { renderStoreInfoLog(); renderStoreInfoMatrix(); } catch (e) { /* 아직 준비 전 */ } }, 0);
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -10421,9 +10432,10 @@ function ohHeaderOf(json) {
   }
   return null;
 }
+let ohPending = null;
 setupDropZone('ohDropZone', 'ohFileInput', async (file) => {
   const st = document.getElementById('ohStatus');
-  st.innerHTML = '<span class="pill pill-neutral">읽는 중...</span>';
+  st.innerHTML = '<span class="pill pill-neutral">읽는 중...</span>'; ohPending = null;
   try {
     const json = await readWorkbook(file), H = ohHeaderOf(json);
     if (!H) throw new Error('"일자·매장코드·오픈시간·마감시간" 머리글을 찾을 수 없습니다. 매장 오픈 마감 현황(월별) 상세 파일인지 확인해주세요.');
@@ -10441,16 +10453,63 @@ setupDropZone('ohDropZone', 'ohFileInput', async (file) => {
       n++;
     }
     const dates = Object.keys(by).sort(); if (!dates.length) throw new Error('읽을 수 있는 행이 없습니다.');
-    let done = 0, fail = [];
-    for (let i = 0; i < dates.length; i += 8) await Promise.all(dates.slice(i, i + 8).map(async d => {
-      const ok = await storageSet('hours:' + d, JSON.stringify({ v: 1, rows: Object.values(by[d]), fileName: file.name, savedAt: nowISO() }));
-      if (ok) { done++; ohCache[d] = { rows: Object.values(by[d]) }; } else fail.push(d);
-      st.innerHTML = `<span class="pill pill-neutral">저장 중 ${done + fail.length}/${dates.length}일</span>`;
-    }));
-    const withOpen = dates.reduce((a, d) => a + Object.values(by[d]).filter(x => x[1]).length, 0);
-    st.innerHTML = `<span class="pill ${fail.length ? 'pill-warn' : 'pill-ok'}">${done}일 저장${fail.length ? ` · 실패 ${fail.join(', ')}` : ''}</span> <span class="note">${dates[0]} ~ ${dates[dates.length - 1]} · ${fmtNum(n)}행 · 오픈시간 있는 매장일 ${fmtNum(withOpen)}</span>`;
+    ohPending = { fileName: file.name, by, dates, n };
+    ohRenderPending();
   } catch (e) { console.error(e); st.innerHTML = `<span class="pill pill-bad">${esc(e.message || String(e))}</span>`; }
 });
+async function ohRenderPending() {
+  const st = document.getElementById('ohStatus'), P = ohPending; if (!P) { st.innerHTML = ''; return; }
+  const saved = new Set(await ohLoadDates());
+  const rows = P.dates.map(d => { const a = Object.values(P.by[d]), op = a.filter(x => x[1]).length; return `<tr><td><strong>${esc(d)}</strong></td><td class="num">${fmtNum(a.length)}</td><td class="num">${fmtNum(op)}</td><td class="num">${fmtNum(a.length - op)}</td><td>${saved.has(d) ? '<span class="pill pill-warn">저장됨 · 덮어씀</span>' : '<span class="pill pill-neutral">새 날짜</span>'}</td></tr>`; }).join('');
+  st.innerHTML = `<div class="note"><strong>${esc(P.fileName)}</strong> · ${P.dates.length}일 · ${fmtNum(P.n)}행 — 아직 저장되지 않았습니다. 아래 "저장"을 눌러야 이력에 남습니다.</div>
+    <div class="table-wrap"><table><thead><tr><th>날짜</th><th class="num">매장 수</th><th class="num">오픈시간 있음</th><th class="num">오픈시간 없음(미오픈)</th><th>저장 상태</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div style="margin-top:8px;"><button class="btn btn-primary btn-sm" onclick="saveOpenClose(this)">💾 오픈·마감 현황 저장 (${P.dates.length}일)</button></div>`;
+}
+async function ohLoadDates() { try { const raw = await storageGet('hours_dates'); const a = raw ? JSON.parse(raw) : []; return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+async function saveOpenClose(btn) {
+  const P = ohPending; if (!P) return;
+  btn.disabled = true; const t0 = btn.textContent; let done = 0; const fail = [];
+  try {
+    const saved = new Set(await ohLoadDates());
+    for (let i = 0; i < P.dates.length; i += 6) await Promise.all(P.dates.slice(i, i + 6).map(async d => {
+      const rows = Object.values(P.by[d]), ok = await storageSet('hours:' + d, JSON.stringify({ v: 1, rows, fileName: P.fileName, savedAt: nowISO() }));
+      if (ok) { done++; saved.add(d); ohCache[d] = { rows, fileName: P.fileName, savedAt: nowISO() }; delete ohHistInfo[d]; } else fail.push(d);
+      btn.textContent = `저장 중... ${done + fail.length}/${P.dates.length}`;
+    }));
+    if (done) await storageSet('hours_dates', JSON.stringify([...saved].sort()));
+    document.getElementById('ohStatus').innerHTML = `<span class="pill ${fail.length ? 'pill-warn' : 'pill-ok'}">✓ ${done}일 저장</span>${fail.length ? ` <span class="pill pill-bad">실패 ${esc(fail.join(', '))}</span>` : ''} <span class="note">③ 이력 탭에서 확인할 수 있습니다.</span>`;
+    if (!fail.length) ohPending = null;
+    try { renderOhHistory(true); } catch (e) { /* 무시 */ }
+  } catch (e) { console.error(e); btn.textContent = t0; btn.disabled = false; alert('오픈·마감 현황 저장 실패: ' + e.message); }
+}
+let ohHistMonth = '', ohHistInfo = {};
+async function renderOhHistory(force) {
+  const tb = document.getElementById('ohHistTable'); if (!tb) return;
+  const note = document.getElementById('ohHistNote'), mBox = document.getElementById('ohHistMonths');
+  const dates = (await ohLoadDates()).slice().sort();
+  if (!dates.length) { mBox.innerHTML = ''; note.textContent = ''; tb.innerHTML = '<tbody><tr><td><div class="empty">저장된 오픈·마감 현황이 없습니다. \'② 일별 대조\'의 "매장 오픈·마감 현황(월별) 업로드"에서 파일을 올리고 저장해주세요.</div></td></tr></tbody>'; return; }
+  const months = [...new Set(dates.map(d => d.slice(0, 7)))].sort().reverse();
+  if (!ohHistMonth || !months.includes(ohHistMonth)) ohHistMonth = months[0];
+  mBox.innerHTML = months.map(m => `<button class="btn btn-sm ${m === ohHistMonth ? 'btn-primary' : 'btn-ghost'}" onclick="setOhHistMonth('${m}')">${m.slice(0, 4)}.${m.slice(5)} <span style="opacity:.7;">${dates.filter(d => d.startsWith(m)).length}</span></button>`).join('');
+  const shown = dates.filter(d => d.startsWith(ohHistMonth)).sort().reverse();
+  tb.innerHTML = '<thead><tr><th>날짜</th><th class="num">매장 수</th><th class="num">오픈시간 있음</th><th class="num">오픈시간 없음</th><th>파일</th><th>저장 시각</th><th></th></tr></thead><tbody></tbody>';
+  const need = shown.filter(d => force || !ohHistInfo[d]);
+  for (let i = 0; i < need.length; i += 4) await Promise.all(need.slice(i, i + 4).map(async d => {
+    try { delete ohCache[d]; const o = await loadHoursDay(d); ohHistInfo[d] = o ? { n: o.rows.length, op: o.rows.filter(r => r[1]).length, f: o.fileName || '', t: o.savedAt || '' } : { n: 0, op: 0, f: '', t: '' }; } catch (e) { ohHistInfo[d] = { n: 0, op: 0, f: '', t: '' }; }
+  }));
+  const have = new Set(shown), today = formatDate(new Date()), miss = [];
+  for (let d = ohHistMonth + '-01'; d.startsWith(ohHistMonth) && d < today; d = addDaysStr(d, 1)) if (!have.has(d)) miss.push(d);
+  note.textContent = miss.length ? `이 달에 저장 안 된 날짜 ${miss.length}일: ${miss.map(d => d.slice(8) + '일').join(', ')}` : '';
+  tb.querySelector('tbody').innerHTML = shown.map(d => { const x = ohHistInfo[d] || { n: 0, op: 0, f: '', t: '' };
+    return `<tr><td><strong>${esc(d)}</strong></td><td class="num">${fmtNum(x.n)}</td><td class="num">${fmtNum(x.op)}</td><td class="num">${fmtNum(x.n - x.op)}</td><td>${esc(x.f)}</td><td>${esc((x.t || '').replace('T', ' ').slice(0, 16))}</td><td><button class="btn btn-ghost btn-sm" onclick="deleteOhDay('${d}')">삭제</button></td></tr>`; }).join('') || '<tr><td colspan="7"><div class="empty">이 달에 저장된 날짜가 없습니다.</div></td></tr>';
+}
+function setOhHistMonth(m) { ohHistMonth = m; renderOhHistory(); }
+async function deleteOhDay(d) {
+  if (!confirm(`${d} 오픈·마감 현황을 삭제할까요? 되돌릴 수 없습니다.`)) return;
+  await storageDelete('hours:' + d); delete ohCache[d]; delete ohHistInfo[d];
+  const a = (await ohLoadDates()).filter(x => x !== d); await storageSet('hours_dates', JSON.stringify(a));
+  renderOhHistory(true);
+}
 const ohCache = {};
 try { const t = new Date(), y = new Date(t.getTime() - 86400000); document.getElementById('ohEnd').value = formatDate(y); document.getElementById('ohStart').value = formatDate(new Date(y.getFullYear(), y.getMonth(), 1)); } catch (e) { /* 무시 */ }
 async function loadHoursDay(d) {
@@ -10466,6 +10525,8 @@ async function runHoursCheck() {
   try {
     const info = await storeInfoForRange(start, end); await loadStoreClosures();
     if (!info.order.length) throw new Error('가맹점현황(매장운영현황)이 없습니다. ⑧ 가맹점 현황 탭에서 먼저 올려주세요.');
+    const hrsN = Object.values(info.map).filter(v => v && v.hrs).length;
+    if (!hrsN) throw new Error(`가맹점현황(${info.months.join(', ')})에 영업시간이 저장돼 있지 않습니다. 평일_오픈·평일_마감·주말_오픈·주말_마감(AG~AJ열)이 들어 있는 매장운영현황을, 이 index.html을 반영한 뒤 ⑧ 가맹점 현황 탭에 다시 올려주세요(조회 기간이 속한 달의 적용일로).`);
     const days = []; for (let d = start; d <= end; d = addDaysStr(d, 1)) days.push(d);
     const rows = [], noData = [], noRoster = new Set(); let noStd = 0;
     for (const d of days) {
@@ -10490,7 +10551,7 @@ async function runHoursCheck() {
     const byStore = {}; R.forEach(r => { const a = byStore[r.code] || (byStore[r.code] = { code: r.code, name: r.name, team: r.team, ac: r.ac, days: 0, late: 0, early: 0, un: 0, lateMin: 0, earlyMin: 0 }); a.days++; if (r.lateOpen) { a.late++; a.lateMin += r.lateOpen; } if (r.earlyClose) { a.early++; a.earlyMin += r.earlyClose; } if (r.unopened) a.un++; });
     ohLast.stores = Object.values(byStore).sort((a, b) => (b.late + b.early + b.un) - (a.late + a.early + a.un) || a.code.localeCompare(b.code));
     const top = ohLast.stores.filter(a => a.late || a.early || a.un).slice(0, 30);
-    st.innerHTML = `<div>${noData.length ? `<span class="pill pill-warn">저장된 오픈·마감 자료 없는 날 ${noData.length}일</span> ` : ''}<span class="pill pill-neutral">매장일 ${fmtNum(R.length)}</span> <span class="pill ${cnt(r => r.lateOpen) ? 'pill-bad' : 'pill-ok'}">① 오픈 미준수 ${fmtNum(cnt(r => r.lateOpen))}</span> <span class="pill ${cnt(r => r.earlyClose) ? 'pill-bad' : 'pill-ok'}">② 마감 미준수 ${fmtNum(cnt(r => r.earlyClose))}</span> <span class="pill pill-warn">미오픈(오픈시간 없음) ${fmtNum(cnt(r => r.unopened))}</span> <span class="pill pill-neutral">기준시간 없음 ${fmtNum(noStd)}</span></div>
+    st.innerHTML = `<div>${noData.length ? `<span class="pill pill-warn">저장된 오픈·마감 자료 없는 날 ${noData.length}일</span> ` : ''}<span class="pill pill-neutral">매장일 ${fmtNum(R.length)}</span> <span class="pill ${cnt(r => r.lateOpen) ? 'pill-bad' : 'pill-ok'}">① 오픈 미준수 ${fmtNum(cnt(r => r.lateOpen))}</span> <span class="pill ${cnt(r => r.earlyClose) ? 'pill-bad' : 'pill-ok'}">② 마감 미준수 ${fmtNum(cnt(r => r.earlyClose))}</span> <span class="pill pill-warn">미오픈(오픈시간 없음) ${fmtNum(cnt(r => r.unopened))}</span> <span class="pill pill-neutral">기준시간 없음 ${fmtNum(noStd)}</span> <span class="pill pill-neutral">영업시간 저장 매장 ${fmtNum(hrsN)}/${fmtNum(info.order.length)}</span></div>
       ${noStd ? '<div class="note">기준시간이 없는 매장은 판정하지 않았습니다 — ⑧ 탭에 AG~AJ 영업시간이 들어 있는 매장운영현황을 올려야 채워집니다.</div>' : ''}
       ${noRoster.size ? `<div class="note">가맹점현황에 없는 코드 ${noRoster.size}개는 제외했습니다.</div>` : ''}
       ${top.length ? tbTable(['E점포코드', '매장명', '팀', '담당 AC', '조회일수', '오픈 미준수(일)', '평균 지연(분)', '마감 미준수(일)', '평균 조기(분)', '미오픈(일)'], top.map(a => [a.code, esc(a.name), esc(a.team), esc(a.ac), fmtNum(a.days), fmtNum(a.late), a.late ? fmtNum(Math.round(a.lateMin / a.late)) : '–', fmtNum(a.early), a.early ? fmtNum(Math.round(a.earlyMin / a.early)) : '–', fmtNum(a.un)])) + '<div class="note">미준수·미오픈이 많은 순 상위 30개 매장입니다. 전체는 엑셀로 받으세요.</div>' : '<div class="note">미준수·미오픈 매장이 없습니다.</div>'}`;
@@ -10592,7 +10653,7 @@ async function runProductStores() {
   } catch (err) { st.innerHTML = `<span class="pill pill-bad">✗ 실패</span> ${esc(err.message)}`; console.error(err); }
   finally { heavyJob = null; }
 }
-Object.assign(window, { runHoursCheck, downloadHoursCheck, handleHourlyFiles, hrSetCh, saveHourly, downloadHourlyPending, renderHrHistory, setHrHistMonth, downloadHourlySaved, reclassHourly, downloadHourlyExtract, runProductStores, downloadChanSaved, reclassChanDates, saveBeefMiskey, makeBeefTracking, downloadBeefTracking, setSiLogMonth, renderStoreInfoMatrix, downloadStoreInfoSnap, runSssgCheck, downloadSssg, sssgFilter, deleteStoreInfoVer, downloadChanMerged, setChanHistMonth, renderChanHistory, saveStoreTransitions, extractPickChange, extractPickClear, extractPickSearch, extractFilterInit,
+Object.assign(window, { saveOpenClose, renderOhHistory, setOhHistMonth, deleteOhDay, runHoursCheck, downloadHoursCheck, handleHourlyFiles, hrSetCh, saveHourly, downloadHourlyPending, renderHrHistory, setHrHistMonth, downloadHourlySaved, reclassHourly, downloadHourlyExtract, runProductStores, downloadChanSaved, reclassChanDates, saveBeefMiskey, makeBeefTracking, downloadBeefTracking, setSiLogMonth, renderStoreInfoMatrix, downloadStoreInfoSnap, runSssgCheck, downloadSssg, sssgFilter, deleteStoreInfoVer, downloadChanMerged, setChanHistMonth, renderChanHistory, saveStoreTransitions, extractPickChange, extractPickClear, extractPickSearch, extractFilterInit,
   closureShowAll, makePizzaTracking, downloadPizzaTracking, renderStoreInfoLog, downloadStoreInfoLog,
   doLogin, doLogout,
   manualAddCode, toggleDay, toggleAddForm, addAnomalyToMaster, updateMasterName,
