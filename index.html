@@ -9958,12 +9958,12 @@ function nsList(c, start, end, T) {
   }).sort((x, y) => x.launch.localeCompare(y.launch) || x.code.localeCompare(y.code));
 }
 // 열 정의: [헤더, 값 함수, 숫자서식, 열너비]. 비고는 항상 마지막(서식 없음).
-function nsCols(T) {
+function nsCols(T, noNote) {
   const base = [[`${T.name} 오픈일`, a => a.launch, null, 12.78], ['E점포코드', a => a.code, null, 11.78], ['매장명', a => a.name, null, 14.33], ['팀', a => a.team, null, 4.33], ['담당 AC', a => a.ac, null, 8.11],
     ['첫 판매일(누적)', a => a.first, null, 14.33], ['판매일수(누적)', a => a.days, null, 13.66], [`${T.name} 판매량(누적)`, a => a.qty, '#,##0', 16.33], [`판매일수 대비 \n평균 ${T.name} 판매량`, a => a.avg, '0.0', 29]];
-  const pz = [['총매출(누적)', a => a.rev, '#,##0', 14], ['맘스터치(누적)', a => a.mom, '#,##0', 14], ['맘스피자(누적)', a => a.trev, '#,##0', 14], ['피자비중', a => a.ratio, '0.0%', 10], ['싱글(누적)', a => a.single, '#,##0', 11], ['홀피자(누적)', a => a.whole, '#,##0', 12]];
-  const bf = [['총매출(누적)', a => a.rev, '#,##0', 14], ['비프매출(누적)', a => a.trev, '#,##0', 14], ['비프비중(P.mix)', a => a.ratio, '0.0%', 14]];
-  return [...base, ...(T.single ? pz : bf), ['비고', a => a.note, null, 5.11]];
+  const pz = [['총매출(누적)', a => a.rev, '#,##0', 14], ['맘스터치(누적)', a => a.mom, '#,##0', 14], ['맘스피자(누적)', a => a.trev, '#,##0', 14], ['P.mix', a => a.ratio, '0.0%', 10], ['싱글(누적)', a => a.single, '#,##0', 11], ['홀피자(누적)', a => a.whole, '#,##0', 12]];
+  const bf = [['총매출(누적)', a => a.rev, '#,##0', 14], ['비프매출(누적)', a => a.trev, '#,##0', 14], ['P.mix', a => a.ratio, '0.0%', 10]];
+  return [...base, ...(T.single ? pz : bf), ...(noNote ? [] : [['비고', a => a.note, null, 5.11]])];
 }
 function nsCard(c, start, end, T) {
   const L = nsList(c, start, end, T), hd = `${start.slice(0, 7)}${end.slice(0, 7) !== start.slice(0, 7) ? ' ~ ' + end.slice(0, 7) : ''}`;
@@ -9973,9 +9973,9 @@ function nsCard(c, start, end, T) {
   const rows = L.map(a => cols.map(col => fmt(col, a)));
   return `<div class="card"><h2>${T.name} 신규점 <span class="pill pill-ok">${L.length}곳</span> <span class="note">(${hd} 오픈 · 조회기간 내 신규 ${n}곳)</span></h2><div class="note">가맹운영현황의 ${T.name} 오픈일이 조회 기간이 걸친 달에 있고 ${end} 이전인 가맹점입니다(직영 제외). 판매일·판매량·매출은 <strong>오픈일부터 ${end}까지 누적</strong>입니다(매출은 부가세 제외).${miss ? ' 저장된 매장별 매출이 없는 날은 매출에서 빠져 비고에 표시했습니다.' : ''} 엑셀 "신규점" 시트(복사·붙여넣기용 서식)에도 같은 목록이 있습니다.</div>${tbTable(cols.map(col => col[0].replace(/\s*\n/g, ' ')), rows)}</div>`;
 }
-// 엑셀 "신규점" 시트 — 회색 헤더·흰색 가는 테두리·맑은 고딕 12·가운데 정렬(붙여넣기용). 비고 열은 서식 없이 비워 둔다.
+// 엑셀 "신규점" 시트 — 회색 헤더·검정 가는 테두리·맑은 고딕 12·가운데 정렬(붙여넣기용). 비고 열 없음(화면 카드에만 표시).
 function nsSheet(c, start, end, T) {
-  const L = nsList(c, start, end, T), cols = nsCols(T), last = cols.length - 1, F = { name: '맑은 고딕', sz: 12 }, W = { style: 'thin', color: { rgb: 'FFFFFF' } }, BD = { top: W, bottom: W, left: W, right: W };
+  const L = nsList(c, start, end, T), cols = nsCols(T, true), last = -1, F = { name: '맑은 고딕', sz: 12 }, W = { style: 'thin', color: { rgb: '000000' } }, BD = { top: W, bottom: W, left: W, right: W };
   const hs = { font: { ...F, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '7F7F7F' } }, border: BD, alignment: { horizontal: 'center', vertical: 'center', wrapText: true } };
   const bs = { font: F, border: BD, alignment: { horizontal: 'center', vertical: 'center' } }, ps = { font: F, alignment: { vertical: 'center' } };
   const aoa = [cols.map((col, i) => ({ v: col[0], t: 's', s: i === last ? ps : hs }))];
