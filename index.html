@@ -314,6 +314,18 @@
       <div class="status-line" id="dailyUploadStatus" style="margin-top:10px;"></div>
     </div>
 
+    <div class="card">
+      <h2>매장 오픈·마감 현황(월별) 업로드</h2>
+      <div class="card-sub">POS "매장 오픈 마감 현황(월별)" 상세 엑셀(일자·매장코드·오픈시간·마감시간)을 올리면 <strong>일자별로 저장</strong>합니다. 같은 날짜를 다시 올리면 덮어씁니다. 영업시간 준수 여부는 ⑤ 데이터 추출 탭 "영업시간 준수 현황"에서 가맹점현황(⑧ 탭) 영업시간 기준으로 추출합니다.</div>
+      <div class="drop-zone" id="ohDropZone">
+        <div class="dz-icon">🕘</div>
+        <div class="dz-text">매장 오픈 마감 현황(월별) 엑셀을 여기로 드래그하거나 클릭</div>
+        <div class="dz-hint">.xlsx / .xls / .csv · 파일 1개(여러 날짜가 들어 있어도 됨)</div>
+      </div>
+      <input type="file" id="ohFileInput" accept=".xlsx,.xls,.csv">
+      <div class="status-line" id="ohStatus" style="margin-top:10px;"></div>
+    </div>
+
     <div id="dailyResults"></div>
       <div class="card">
       <h2>채널별(내점·포장·배달) 매출분석 파일 분류 붙이기</h2>
@@ -581,6 +593,18 @@
       <div class="note" style="margin-top:6px;"><strong>"기준표 분류"와 "세부구분1·중분류"를 각각 여러 개 고를 수 있고</strong>, 고른 분류는 대분류 시트(합계), 고른 세부구분1은 중분류 시트로 1장씩 만들어집니다(분류 없이 세부구분1만 골라도 됩니다). <strong>"선택한 분류의 중분류 전체도 함께"</strong>를 체크하면, 선택한 분류(아무것도 안 고르면 버거·치킨·비프·피자)마다 대분류 시트 뒤에 그 분류의 세부구분1별 시트(예: 버거 수량(싸이패티), 치킨 수량(뼈치킨), 피자 수량(싱글)·(홀피자))가 이어서 만들어집니다(기간에 판매가 있는 세부구분1만). 아무것도 고르지 않고 체크도 하지 않으면 아래 6개 시트 묶음이 만들어집니다.<br>버거/치킨/비프/피자/피자(싱글)/피자(홀피자) 총 6개 시트가 한 엑셀 파일로 만들어집니다. "피자 수량"은 기준표 분류가 "피자"인 전체이고, 그중 세부구분1이 <strong>"싱글피자"</strong>인 것이 싱글, 나머지가 홀피자입니다(<strong>피자 수량 = 싱글 + 홀피자</strong>). 분류가 "조각피자"인 상품은 P.mix 집계처럼 세 피자 시트에 넣지 않습니다. 기간을 비워두면 저장된 전체 기간이 포함됩니다. 월별로 뽑으면 월합계로 올린 달은 그 값을, 월합계가 없는 달은 저장된 일별 데이터를 합산해서 채웁니다(해당 월의 시작~종료일이 기간에 걸리면 포함).</div>
       <div class="note">※ 이 기능을 새로 추가하기 전에 저장된 날짜는 매장×분류별 판매건수가 따로 저장되어 있지 않아 추출에 포함되지 않습니다. "③ 이력" 탭의 "🔄 전체 재분류"를 한 번 실행하면 과거 날짜도 포함됩니다.</div>
       <div id="extractStatus" style="margin-top:8px;"></div>
+    </div>
+    <div class="card">
+      <h2>영업시간 준수 현황</h2>
+      <div class="card-sub">② 일별 대조 탭에 올려 둔 <strong>매장 오픈·마감 현황</strong>을 가맹점현황(⑧)의 영업시간과 비교합니다. 기준은 <strong>월~금 = 평일 오픈·마감(AG~AH열), 토·일 = 주말 오픈·마감(AI~AJ열)</strong>입니다. ① 오픈시간 미준수 = 실제 오픈이 기준 오픈보다 늦음, ② 마감시간 미준수 = 실제 마감이 기준 마감보다 빠름. 새벽 6시 이전 마감은 다음날 마감으로 봅니다.</div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-top:10px;">
+        <div><label style="display:block; font-size:12px; color:#6b7280; margin-bottom:4px;">시작일</label><input type="date" id="ohStart" class="search-input"></div>
+        <div><label style="display:block; font-size:12px; color:#6b7280; margin-bottom:4px;">종료일</label><input type="date" id="ohEnd" class="search-input"></div>
+        <div title="이 분 수까지는 준수로 봅니다"><label style="display:block; font-size:12px; color:#6b7280; margin-bottom:4px;">허용 오차(분)</label><input type="number" id="ohTol" class="search-input" value="0" min="0" style="width:90px;"></div>
+        <button class="btn btn-primary btn-sm" onclick="runHoursCheck()">🔎 조회</button>
+        <button class="btn btn-ghost btn-sm" onclick="downloadHoursCheck()">📥 엑셀 다운로드</button>
+      </div>
+      <div id="ohCheckStatus" style="margin-top:8px;"></div>
     </div>
     <div class="card">
       <h2>SSSG 기준 매장 운영 확인</h2>
@@ -4626,6 +4650,29 @@ async function ensureDirectCodes(force) {
 function storeOrderWithDirectLast(order, map) {
   const a = [], b = []; order.forEach(c => (isDirectStore(map[c]) ? b : a).push(c)); return [...a, ...b];
 }
+// ── 매장운영현황 영업시간(평일 오픈·마감 = AG~AH, 주말 오픈·마감 = AI~AJ) ──
+// 머리글에 평일/주말 + 오픈/마감(시작/종료)이 있으면 그 열을, 없으면 AG~AJ 열 위치(32~35)를 쓴다. 시간으로 읽히는 값만 저장한다.
+function hmStr(v) {
+  if (v == null || v === '') return '';
+  if (v instanceof Date) { if (isNaN(v)) return ''; const t = new Date(v.getTime() + 30000); return String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); }
+  if (typeof v === 'number') { if (v < 0 || v >= 2) return ''; const m = Math.round((v % 1) * 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+  const t = String(v).trim(); let m = t.match(/^(\d{1,2})\s*:\s*(\d{2})(?::\d{2})?$/);
+  if (!m) { const k = t.match(/^(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분?)?$/); if (k) m = [0, k[1], k[2] || '0']; }
+  if (!m) { const k = t.match(/^(\d{2})(\d{2})$/); if (k) m = [0, k[1], k[2]]; }
+  if (!m) return '';
+  const h = +m[1], mi = +m[2]; if (h > 29 || mi > 59) return '';
+  return String(h % 24).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+}
+function hoursColsOf(hdr) {
+  const f = re => hdr.findIndex(x => re.test(x));
+  let wo = f(/평일.*(오픈|시작)/), wc = f(/평일.*(마감|종료)/), eo = f(/주말.*(오픈|시작)/), ec = f(/주말.*(마감|종료)/);
+  if ([wo, wc, eo, ec].some(k => k < 0)) { wo = 32; wc = 33; eo = 34; ec = 35; } // AG~AJ
+  return { wo, wc, eo, ec };
+}
+function hoursOfRow(row, c) {
+  const h = { wo: hmStr(row[c.wo]), wc: hmStr(row[c.wc]), eo: hmStr(row[c.eo]), ec: hmStr(row[c.ec]) };
+  return (h.wo || h.wc || h.eo || h.ec) ? h : null;
+}
 function buildStoreInfoMapFromRows(json) {
   // ── 새 양식: "매장운영현황" 맘스터치매장정보rawdata 시트(3행 머리글: E점포코드·피자점포코드·매장명·가맹그룹·팀·담당 AC)
   for (let i = 0; i < Math.min(json.length, 15); i++) {
@@ -4636,6 +4683,7 @@ function buildStoreInfoMapFromRows(json) {
     const cP = col('피자점포코드', 4), cN = col('매장명', 7), cG = col('가맹그룹', -1), cT = col('팀', 10), cA = col('담당AC', 11);
     const cL = col('피자여부', col('샵앤샵', -1)); // G열 = 피자 런칭일(헤더가 "피자 여부" 또는 예전 이름 "샵앤샵")
     const cB = col('BEEF여부', col('비프여부', -1)); // F열 "BEEF 여부(런칭일)"
+    const hc = hoursColsOf(r); // 영업시간 열: 평일 오픈·마감(AG~AH), 주말 오픈·마감(AI~AJ)
     const map = {}, order = [];
     for (let j = i + 1; j < json.length; j++) {
       const row = json[j] || [];
@@ -4646,6 +4694,7 @@ function buildStoreInfoMapFromRows(json) {
       map[code] = { name: String(row[cN] ?? '').trim(), team: String(row[cT] ?? '').trim(), pizza: String(row[cP] ?? '').trim(), group: cG >= 0 ? String(row[cG] ?? '').trim() : '', ac: String(row[cA] ?? '').trim() };
       { const pl = cL >= 0 ? pzLaunchStr(row[cL]) : ''; if (pl) map[code].pizzaLaunch = pl; }
       { const bl = cB >= 0 ? pzLaunchStr(row[cB]) : ''; if (bl) map[code].beefLaunch = bl; }
+      if (hc) { const h = hoursOfRow(row, hc); if (h) map[code].hrs = h; }
     }
     if (order.length) return { map, order: storeOrderWithDirectLast(order, map) };
   }
@@ -10356,6 +10405,113 @@ function renderSssg() {
   out.innerHTML = `<div class="note"><strong>${esc(R.start)} ~ ${esc(R.end)}</strong> · 데이터 ${fmtNum(R.dataDates.length)}일(매출 ${R.src.pzrev}일 · 판매건수 ${R.src.catqty}일) · 평가 매장 ${fmtNum(tot)}개${R.chains ? ` (양도양수 연결 ${R.chains}건 포함)` : ''} → <strong>SSSG 대상 ${fmtNum(ok)}개 (${tot ? Math.round(ok / tot * 1000) / 10 : 0}%)</strong></div>${miss}<div style="margin:6px 0;">${chips}</div>` +
     tbTable(['코드', '매장명', '팀', '담당 AC', '판정', '사유', '첫 판매', '마지막 판매', '판매일수', '영업률', '비고'], view.slice(0, 300).map(r => [esc(r.code), esc(r.name), esc(r.team), esc(r.ac), `<span class="pill ${cls[r.cat]}">${r.cat}</span>`, esc(r.why), esc(r.first), esc(r.last), fmtNum(r.days), Math.round(r.rate * 1000) / 10 + '%', esc(r.note)]), 99) + (view.length > 300 ? `<div class="note">앞 300개만 표시 — 전체는 엑셀 다운로드</div>` : '');
 }
+
+// ==========================================================================
+// 매장 오픈·마감 현황 — ② 탭에서 올리면 일자별로 저장('meta:hours:날짜'), ⑤ 탭에서 가맹점현황 영업시간과 비교해 추출
+//   행 = [매장코드, 오픈시간, 마감시간, 실매출액]  (시간은 "HH:MM:SS" 문자열, 없으면 "")
+// ==========================================================================
+const OH_CUT = 360; // 이 시각(06:00) 이전 마감은 다음날 마감으로 본다
+const hmMin = t => { if (!t) return null; const m = String(t).match(/^(\d{1,2}):(\d{2})/); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+const minHm = m => m == null ? '' : String(Math.floor((m % 1440) / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+function ohHeaderOf(json) {
+  for (let i = 0; i < Math.min(json.length, 8); i++) {
+    const r = (json[i] || []).map(v => String(v ?? '').replace(/\s/g, ''));
+    const c = n => r.indexOf(n);
+    if (c('일자') >= 0 && c('매장코드') >= 0 && c('오픈시간') >= 0 && c('마감시간') >= 0) return { i, d: c('일자'), code: c('매장코드'), o: c('오픈시간'), c: c('마감시간'), s: c('실매출액') >= 0 ? c('실매출액') : (json[i + 1] || []).map(v => String(v ?? '').replace(/\s/g, '')).indexOf('실매출액') };
+  }
+  return null;
+}
+setupDropZone('ohDropZone', 'ohFileInput', async (file) => {
+  const st = document.getElementById('ohStatus');
+  st.innerHTML = '<span class="pill pill-neutral">읽는 중...</span>';
+  try {
+    const json = await readWorkbook(file), H = ohHeaderOf(json);
+    if (!H) throw new Error('"일자·매장코드·오픈시간·마감시간" 머리글을 찾을 수 없습니다. 매장 오픈 마감 현황(월별) 상세 파일인지 확인해주세요.');
+    const dstr = v => { if (v instanceof Date) return formatDate(v); const m = String(v ?? '').match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
+    const tstr = v => { const h = hmStr(v); if (!h) return ''; const m = String(v).match(/^\d{1,2}:\d{2}:(\d{2})$/); return h + ':' + (m ? m[1] : '00'); };
+    const by = {}; let n = 0;
+    for (let k = H.i + 1; k < json.length; k++) {
+      const r = json[k] || [], d = dstr(r[H.d]); if (!d) continue;
+      let code = String(r[H.code] ?? '').trim(); if (!/^[A-Z]\d{4,}$/i.test(code)) continue; code = code.toUpperCase();
+      const o = tstr(r[H.o]), c = tstr(r[H.c]), sales = H.s >= 0 ? Math.round(Number(r[H.s]) || 0) : 0;
+      const arr = by[d] || (by[d] = {}), prev = arr[code];
+      if (prev) { // 같은 날 같은 매장이 여러 줄이면(포스 여러 대) 가장 이른 오픈·가장 늦은 마감으로 합친다
+        if (o && (!prev[1] || o < prev[1])) prev[1] = o; if (c && (!prev[2] || c > prev[2])) prev[2] = c; prev[3] += sales;
+      } else arr[code] = [code, o, c, sales];
+      n++;
+    }
+    const dates = Object.keys(by).sort(); if (!dates.length) throw new Error('읽을 수 있는 행이 없습니다.');
+    let done = 0, fail = [];
+    for (let i = 0; i < dates.length; i += 8) await Promise.all(dates.slice(i, i + 8).map(async d => {
+      const ok = await storageSet('hours:' + d, JSON.stringify({ v: 1, rows: Object.values(by[d]), fileName: file.name, savedAt: nowISO() }));
+      if (ok) { done++; ohCache[d] = { rows: Object.values(by[d]) }; } else fail.push(d);
+      st.innerHTML = `<span class="pill pill-neutral">저장 중 ${done + fail.length}/${dates.length}일</span>`;
+    }));
+    const withOpen = dates.reduce((a, d) => a + Object.values(by[d]).filter(x => x[1]).length, 0);
+    st.innerHTML = `<span class="pill ${fail.length ? 'pill-warn' : 'pill-ok'}">${done}일 저장${fail.length ? ` · 실패 ${fail.join(', ')}` : ''}</span> <span class="note">${dates[0]} ~ ${dates[dates.length - 1]} · ${fmtNum(n)}행 · 오픈시간 있는 매장일 ${fmtNum(withOpen)}</span>`;
+  } catch (e) { console.error(e); st.innerHTML = `<span class="pill pill-bad">${esc(e.message || String(e))}</span>`; }
+});
+const ohCache = {};
+try { const t = new Date(), y = new Date(t.getTime() - 86400000); document.getElementById('ohEnd').value = formatDate(y); document.getElementById('ohStart').value = formatDate(new Date(y.getFullYear(), y.getMonth(), 1)); } catch (e) { /* 무시 */ }
+async function loadHoursDay(d) {
+  if (ohCache[d] !== undefined) return ohCache[d];
+  try { const raw = await storageGet('hours:' + d); ohCache[d] = raw ? JSON.parse(raw) : null; } catch (e) { ohCache[d] = null; }
+  return ohCache[d];
+}
+let ohLast = null;
+async function runHoursCheck() {
+  const st = document.getElementById('ohCheckStatus'), start = document.getElementById('ohStart').value, end = document.getElementById('ohEnd').value, tol = Math.max(0, Number(document.getElementById('ohTol').value) || 0);
+  if (!start || !end || start > end) { st.innerHTML = '<span class="pill pill-warn">기간(시작~종료)을 확인하세요.</span>'; return; }
+  st.innerHTML = '<span class="pill pill-neutral">불러오는 중...</span>';
+  try {
+    const info = await storeInfoForRange(start, end); await loadStoreClosures();
+    if (!info.order.length) throw new Error('가맹점현황(매장운영현황)이 없습니다. ⑧ 가맹점 현황 탭에서 먼저 올려주세요.');
+    const days = []; for (let d = start; d <= end; d = addDaysStr(d, 1)) days.push(d);
+    const rows = [], noData = [], noRoster = new Set(); let noStd = 0;
+    for (const d of days) {
+      const o = await loadHoursDay(d); if (!o) { noData.push(d); continue; }
+      const dow = dowOf(d), wk = dow === 0 || dow === 6;
+      o.rows.forEach(([code, op, cl, sales]) => {
+        const v = info.map[code]; if (!v) { noRoster.add(code); return; }
+        if (isTestStore(code, v.name) || closedOn(code, d)) return;
+        const h = v.hrs, so = h ? hmMin(wk ? h.eo : h.wo) : null, sc0 = h ? hmMin(wk ? h.ec : h.wc) : null;
+        const ao = hmMin(op), ac0 = hmMin(cl);
+        let sc = sc0 == null ? null : (sc0 < OH_CUT || (so != null && sc0 <= so) ? sc0 + 1440 : sc0);
+        let ac = ac0 == null ? null : (ac0 < OH_CUT || (ao != null && ac0 <= ao) ? ac0 + 1440 : ac0);
+        const unopened = ao == null, std = so != null && sc != null;
+        if (!std) noStd++;
+        const lateOpen = std && !unopened && ao > so + tol ? ao - so : 0, earlyClose = std && ac != null && ac < sc - tol ? sc - ac : 0;
+        rows.push({ date: d, dow: DOW_KO[dow], kind: wk ? '주말' : '평일', code, name: v.name || '', team: v.team || '', ac: v.ac || '', open: op, close: cl, sales: sales || 0, stdOpen: so == null ? '' : minHm(so), stdClose: sc == null ? '' : minHm(sc), unopened, noStd: !std,
+          lateOpen, earlyClose, opMin: ac != null && ao != null ? ac - ao : null });
+      });
+    }
+    ohLast = { start, end, tol, rows, noData, noRoster: [...noRoster], noStd, days };
+    const R = rows, cnt = f => R.filter(f).length;
+    const byStore = {}; R.forEach(r => { const a = byStore[r.code] || (byStore[r.code] = { code: r.code, name: r.name, team: r.team, ac: r.ac, days: 0, late: 0, early: 0, un: 0, lateMin: 0, earlyMin: 0 }); a.days++; if (r.lateOpen) { a.late++; a.lateMin += r.lateOpen; } if (r.earlyClose) { a.early++; a.earlyMin += r.earlyClose; } if (r.unopened) a.un++; });
+    ohLast.stores = Object.values(byStore).sort((a, b) => (b.late + b.early + b.un) - (a.late + a.early + a.un) || a.code.localeCompare(b.code));
+    const top = ohLast.stores.filter(a => a.late || a.early || a.un).slice(0, 30);
+    st.innerHTML = `<div>${noData.length ? `<span class="pill pill-warn">저장된 오픈·마감 자료 없는 날 ${noData.length}일</span> ` : ''}<span class="pill pill-neutral">매장일 ${fmtNum(R.length)}</span> <span class="pill ${cnt(r => r.lateOpen) ? 'pill-bad' : 'pill-ok'}">① 오픈 미준수 ${fmtNum(cnt(r => r.lateOpen))}</span> <span class="pill ${cnt(r => r.earlyClose) ? 'pill-bad' : 'pill-ok'}">② 마감 미준수 ${fmtNum(cnt(r => r.earlyClose))}</span> <span class="pill pill-warn">미오픈(오픈시간 없음) ${fmtNum(cnt(r => r.unopened))}</span> <span class="pill pill-neutral">기준시간 없음 ${fmtNum(noStd)}</span></div>
+      ${noStd ? '<div class="note">기준시간이 없는 매장은 판정하지 않았습니다 — ⑧ 탭에 AG~AJ 영업시간이 들어 있는 매장운영현황을 올려야 채워집니다.</div>' : ''}
+      ${noRoster.size ? `<div class="note">가맹점현황에 없는 코드 ${noRoster.size}개는 제외했습니다.</div>` : ''}
+      ${top.length ? tbTable(['E점포코드', '매장명', '팀', '담당 AC', '조회일수', '오픈 미준수(일)', '평균 지연(분)', '마감 미준수(일)', '평균 조기(분)', '미오픈(일)'], top.map(a => [a.code, esc(a.name), esc(a.team), esc(a.ac), fmtNum(a.days), fmtNum(a.late), a.late ? fmtNum(Math.round(a.lateMin / a.late)) : '–', fmtNum(a.early), a.early ? fmtNum(Math.round(a.earlyMin / a.early)) : '–', fmtNum(a.un)])) + '<div class="note">미준수·미오픈이 많은 순 상위 30개 매장입니다. 전체는 엑셀로 받으세요.</div>' : '<div class="note">미준수·미오픈 매장이 없습니다.</div>'}`;
+  } catch (e) { console.error(e); st.innerHTML = `<span class="pill pill-bad">${esc(e.message || String(e))}</span>`; }
+}
+function downloadHoursCheck() {
+  const R = ohLast; if (!R) { alert('먼저 "조회"를 실행하세요.'); return; }
+  const F = { name: '맑은 고딕', sz: 11 }, W = { style: 'thin', color: { rgb: '000000' } }, BD = { top: W, bottom: W, left: W, right: W };
+  const hs = { font: { ...F, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '7F7F7F' } }, border: BD, alignment: { horizontal: 'center', vertical: 'center', wrapText: true } }, bs = { font: F, border: BD, alignment: { horizontal: 'center', vertical: 'center' } };
+  const sheet = (head, body, widths) => { const aoa = [head.map(h => ({ v: h, t: 's', s: hs })), ...body.map(r => r.map(v => ({ v, t: typeof v === 'number' ? 'n' : 's', s: bs })))]; const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = widths.map(w => ({ wch: w })); ws['!rows'] = [{ hpt: 32 }]; return ws; };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheet(['E점포코드', '매장명', '팀', '담당 AC', '조회일수', '오픈 미준수(일)', '평균 지연(분)', '마감 미준수(일)', '평균 조기(분)', '미오픈(일)'],
+    R.stores.map(a => [a.code, a.name, a.team, a.ac, a.days, a.late, a.late ? Math.round(a.lateMin / a.late) : 0, a.early, a.early ? Math.round(a.earlyMin / a.early) : 0, a.un]), [12, 22, 7, 10, 10, 14, 13, 14, 13, 10]), '매장별 요약');
+  XLSX.utils.book_append_sheet(wb, sheet(['일자', '요일', '평일/주말', 'E점포코드', '매장명', '팀', '담당 AC', '실제 오픈', '실제 마감', '운영시간', '기준 오픈', '기준 마감', '①오픈시간 미준수(분)', '②마감시간 미준수(분)', '구분', '실매출액'],
+    R.rows.map(r => [r.date, r.dow, r.kind, r.code, r.name, r.team, r.ac, r.open, r.close, r.opMin == null ? '' : `${Math.floor(r.opMin / 60)}시간${r.opMin % 60}분`, r.stdOpen, r.stdClose, r.lateOpen, r.earlyClose, r.unopened ? '미오픈' : r.noStd ? '기준없음' : (r.lateOpen || r.earlyClose) ? '미준수' : '준수', r.sales]),
+    [12, 6, 9, 12, 22, 7, 10, 11, 11, 12, 10, 10, 18, 18, 9, 12]), '일자별 raw');
+  const info = [['영업시간 준수 현황'], ['기간', `${R.start} ~ ${R.end}`], ['허용 오차(분)', R.tol], ['기준', '월~금 = 가맹점현황 AG~AH(평일 오픈·마감), 토·일 = AI~AJ(주말 오픈·마감)'], ['① 오픈시간 미준수', '실제 오픈이 기준 오픈보다 늦음(분 = 지연)'], ['② 마감시간 미준수', '실제 마감이 기준 마감보다 빠름(분 = 조기). 06:00 이전 마감은 다음날로 계산'], ['미오픈', '해당 일자에 오픈시간이 없는 매장'], ['저장된 자료 없는 날', R.noData.join(', ') || '없음'], ['기준시간 없는 매장일', R.noStd]];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(info), '안내');
+  XLSX.writeFile(wb, `영업시간_준수현황_${R.start}_${R.end}.xlsx`);
+}
+
 function downloadSssg() {
   const R = sssgLast; if (!R) { alert('먼저 "운영 확인"을 실행하세요.'); return; }
   const cnt = {}; R.rows.forEach(r => { cnt[r.cat] = (cnt[r.cat] || 0) + 1; });
@@ -10436,7 +10592,7 @@ async function runProductStores() {
   } catch (err) { st.innerHTML = `<span class="pill pill-bad">✗ 실패</span> ${esc(err.message)}`; console.error(err); }
   finally { heavyJob = null; }
 }
-Object.assign(window, { handleHourlyFiles, hrSetCh, saveHourly, downloadHourlyPending, renderHrHistory, setHrHistMonth, downloadHourlySaved, reclassHourly, downloadHourlyExtract, runProductStores, downloadChanSaved, reclassChanDates, saveBeefMiskey, makeBeefTracking, downloadBeefTracking, setSiLogMonth, renderStoreInfoMatrix, downloadStoreInfoSnap, runSssgCheck, downloadSssg, sssgFilter, deleteStoreInfoVer, downloadChanMerged, setChanHistMonth, renderChanHistory, saveStoreTransitions, extractPickChange, extractPickClear, extractPickSearch, extractFilterInit,
+Object.assign(window, { runHoursCheck, downloadHoursCheck, handleHourlyFiles, hrSetCh, saveHourly, downloadHourlyPending, renderHrHistory, setHrHistMonth, downloadHourlySaved, reclassHourly, downloadHourlyExtract, runProductStores, downloadChanSaved, reclassChanDates, saveBeefMiskey, makeBeefTracking, downloadBeefTracking, setSiLogMonth, renderStoreInfoMatrix, downloadStoreInfoSnap, runSssgCheck, downloadSssg, sssgFilter, deleteStoreInfoVer, downloadChanMerged, setChanHistMonth, renderChanHistory, saveStoreTransitions, extractPickChange, extractPickClear, extractPickSearch, extractFilterInit,
   closureShowAll, makePizzaTracking, downloadPizzaTracking, renderStoreInfoLog, downloadStoreInfoLog,
   doLogin, doLogout,
   manualAddCode, toggleDay, toggleAddForm, addAnomalyToMaster, updateMasterName,
