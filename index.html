@@ -319,10 +319,10 @@
       <div class="card-sub">POS "매장 오픈 마감 현황(월별)" 상세 엑셀(일자·매장코드·오픈시간·마감시간)을 올리면 날짜별로 미리 보여주고, <strong>"저장" 버튼을 눌러야 일자별로 저장</strong>됩니다(③ 이력 탭에 표시). 같은 날짜를 다시 저장하면 덮어씁니다. 영업시간 준수 여부는 ⑤ 데이터 추출 탭 "영업시간 준수 현황"에서 가맹점현황(⑧ 탭) 영업시간 기준으로 추출합니다.</div>
       <div class="drop-zone" id="ohDropZone">
         <div class="dz-icon">🕘</div>
-        <div class="dz-text">매장 오픈 마감 현황(월별) 엑셀을 여기로 드래그하거나 클릭</div>
-        <div class="dz-hint">.xlsx / .xls / .csv · 파일 1개(여러 날짜가 들어 있어도 됨)</div>
+        <div class="dz-text">매장 오픈 마감 현황(월별) 엑셀 여러 개를 여기로 드래그하거나 클릭</div>
+        <div class="dz-hint">.xlsx / .xls / .csv · 여러 파일 동시 선택 가능(날짜별로 따로 받은 파일도 OK)</div>
       </div>
-      <input type="file" id="ohFileInput" accept=".xlsx,.xls,.csv">
+      <input type="file" id="ohFileInput" accept=".xlsx,.xls,.csv" multiple>
       <div class="status-line" id="ohStatus" style="margin-top:10px;"></div>
     </div>
 
@@ -10434,35 +10434,51 @@ function ohHeaderOf(json) {
   return null;
 }
 let ohPending = null;
-setupDropZone('ohDropZone', 'ohFileInput', async (file) => {
-  const st = document.getElementById('ohStatus');
+async function ohHandleFiles(files) {
+  const st = document.getElementById('ohStatus'); files = [...files]; if (!files.length) return;
   st.innerHTML = '<span class="pill pill-neutral">읽는 중...</span>'; ohPending = null;
-  try {
-    const json = await readWorkbook(file), H = ohHeaderOf(json);
-    if (!H) throw new Error('"일자·매장코드·오픈시간·마감시간" 머리글을 찾을 수 없습니다. 매장 오픈 마감 현황(월별) 상세 파일인지 확인해주세요.');
-    const dstr = v => { if (v instanceof Date) return formatDate(v); const m = String(v ?? '').match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
-    const tstr = v => { const h = hmStr(v); if (!h) return ''; const m = String(v).match(/^\d{1,2}:\d{2}:(\d{2})$/); return h + ':' + (m ? m[1] : '00'); };
-    const by = {}; let n = 0;
-    for (let k = H.i + 1; k < json.length; k++) {
-      const r = json[k] || [], d = dstr(r[H.d]); if (!d) continue;
-      let code = String(r[H.code] ?? '').trim(); if (!/^[A-Z]\d{4,}$/i.test(code)) continue; code = code.toUpperCase();
-      const o = tstr(r[H.o]), c = tstr(r[H.c]), sales = H.s >= 0 ? Math.round(Number(r[H.s]) || 0) : 0;
-      const arr = by[d] || (by[d] = {}), prev = arr[code];
-      if (prev) { // 같은 날 같은 매장이 여러 줄이면(포스 여러 대) 가장 이른 오픈·가장 늦은 마감으로 합친다
-        if (o && (!prev[1] || o < prev[1])) prev[1] = o; if (c && (!prev[2] || c > prev[2])) prev[2] = c; prev[3] += sales;
-      } else arr[code] = [code, o, c, sales];
-      n++;
-    }
-    const dates = Object.keys(by).sort(); if (!dates.length) throw new Error('읽을 수 있는 행이 없습니다.');
-    ohPending = { fileName: file.name, by, dates, n };
-    ohRenderPending();
-  } catch (e) { console.error(e); st.innerHTML = `<span class="pill pill-bad">${esc(e.message || String(e))}</span>`; }
-});
+  const dstr = v => { if (v instanceof Date) return formatDate(v); const m = String(v ?? '').match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
+  const tstr = v => { const h = hmStr(v); if (!h) return ''; const m = String(v).match(/^\d{1,2}:\d{2}:(\d{2})$/); return h + ':' + (m ? m[1] : '00'); };
+  const by = {}, names = [], bad = []; let n = 0;
+  // 파일 여러 개는 파일 안의 "일자" 열로 날짜를 나눠 저장한다(파일 하나에 하루만 있어도, 여러 날이 있어도 됨). 같은 날짜가 여러 파일에 있으면 매장별로 합친다.
+  for (let fi = 0; fi < files.length; fi++) {
+    const file = files[fi];
+    try {
+      st.innerHTML = `<span class="pill pill-neutral">읽는 중 ${fi + 1}/${files.length}</span> <span class="note">${esc(file.name)}</span>`;
+      const json = await readWorkbook(file), H = ohHeaderOf(json);
+      if (!H) { bad.push(`${file.name}: 머리글(일자·매장코드·오픈시간·마감시간)을 찾을 수 없음`); continue; }
+      let got = 0;
+      for (let k = H.i + 1; k < json.length; k++) {
+        const r = json[k] || [], d = dstr(r[H.d]); if (!d) continue;
+        let code = String(r[H.code] ?? '').trim(); if (!/^[A-Z]\d{4,}$/i.test(code)) continue; code = code.toUpperCase();
+        const o = tstr(r[H.o]), c = tstr(r[H.c]), sales = H.s >= 0 ? Math.round(Number(r[H.s]) || 0) : 0;
+        const arr = by[d] || (by[d] = {}), prev = arr[code];
+        if (prev) { // 같은 날 같은 매장이 여러 줄이면(포스 여러 대·파일 중복) 가장 이른 오픈·가장 늦은 마감으로 합친다
+          if (o && (!prev[1] || o < prev[1])) prev[1] = o; if (c && (!prev[2] || c > prev[2])) prev[2] = c; prev[3] += sales;
+        } else arr[code] = [code, o, c, sales];
+        n++; got++;
+      }
+      if (got) names.push(file.name); else bad.push(`${file.name}: 읽을 수 있는 행이 없음`);
+    } catch (e) { console.error(e); bad.push(`${file.name}: ${e.message || e}`); }
+  }
+  const dates = Object.keys(by).sort();
+  if (!dates.length) { st.innerHTML = `<span class="pill pill-bad">읽을 수 있는 자료가 없습니다.</span>${bad.map(x => `<div class="note">${esc(x)}</div>`).join('')}`; return; }
+  ohPending = { fileName: names.length > 1 ? `${names.length}개 파일` : names[0], by, dates, n, bad };
+  ohRenderPending();
+}
+(function () {
+  const zone = document.getElementById('ohDropZone'), input = document.getElementById('ohFileInput');
+  zone.addEventListener('click', () => input.click());
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag-over'); ohHandleFiles(e.dataTransfer.files); });
+  input.addEventListener('change', e => { const f = [...e.target.files]; input.value = ''; ohHandleFiles(f); });
+})();
 async function ohRenderPending() {
   const st = document.getElementById('ohStatus'), P = ohPending; if (!P) { st.innerHTML = ''; return; }
   const saved = new Set(await ohLoadDates());
   const rows = P.dates.map(d => { const a = Object.values(P.by[d]), op = a.filter(x => x[1]).length; return `<tr><td><strong>${esc(d)}</strong></td><td class="num">${fmtNum(a.length)}</td><td class="num">${fmtNum(op)}</td><td class="num">${fmtNum(a.length - op)}</td><td>${saved.has(d) ? '<span class="pill pill-warn">저장됨 · 덮어씀</span>' : '<span class="pill pill-neutral">새 날짜</span>'}</td></tr>`; }).join('');
-  st.innerHTML = `<div class="note"><strong>${esc(P.fileName)}</strong> · ${P.dates.length}일 · ${fmtNum(P.n)}행 — 아직 저장되지 않았습니다. 아래 "저장"을 눌러야 이력에 남습니다.</div>
+  st.innerHTML = `<div class="note"><strong>${esc(P.fileName)}</strong> · ${P.dates.length}일 · ${fmtNum(P.n)}행 — 아직 저장되지 않았습니다. 아래 "저장"을 눌러야 이력에 남습니다.</div>${(P.bad || []).map(x => `<div class="note"><span class="pill pill-warn">제외</span> ${esc(x)}</div>`).join('')}
     <div class="table-wrap"><table><thead><tr><th>날짜</th><th class="num">매장 수</th><th class="num">오픈시간 있음</th><th class="num">오픈시간 없음(미오픈)</th><th>저장 상태</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div style="margin-top:8px;"><button class="btn btn-primary btn-sm" onclick="saveOpenClose(this)">💾 오픈·마감 현황 저장 (${P.dates.length}일)</button></div>`;
 }
