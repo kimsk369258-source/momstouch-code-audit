@@ -4694,6 +4694,7 @@ function buildStoreInfoMapFromRows(json) {
     const cP = col('피자점포코드', 4), cN = col('매장명', 7), cG = col('가맹그룹', -1), cT = col('팀', 10), cA = col('담당AC', 11);
     const cL = col('피자여부', col('샵앤샵', -1)); // G열 = 피자 런칭일(헤더가 "피자 여부" 또는 예전 이름 "샵앤샵")
     const cB = col('BEEF여부', col('비프여부', -1)); // F열 "BEEF 여부(런칭일)"
+    const cPos = col('POS설치대수', -1); // 0(자체) / 1 / 2 — 0이면 자체POS
     const hc = hoursColsOf(r); // 영업시간 열: 평일 오픈·마감(AG~AH), 주말 오픈·마감(AI~AJ)
     const map = {}, order = [];
     for (let j = i + 1; j < json.length; j++) {
@@ -4706,6 +4707,7 @@ function buildStoreInfoMapFromRows(json) {
       { const pl = cL >= 0 ? pzLaunchStr(row[cL]) : ''; if (pl) map[code].pizzaLaunch = pl; }
       { const bl = cB >= 0 ? pzLaunchStr(row[cB]) : ''; if (bl) map[code].beefLaunch = bl; }
       if (hc) { const h = hoursOfRow(row, hc); if (h) map[code].hrs = h; }
+      if (cPos >= 0) { const pv = String(row[cPos] ?? '').trim(); if (pv === '0' || /^0(\.0+)?$/.test(pv) || /자체/.test(pv)) map[code].selfPos = true; }
     }
     if (order.length) return { map, order: storeOrderWithDirectLast(order, map) };
   }
@@ -10529,7 +10531,9 @@ async function runHoursCheck() {
     const hrsN = Object.values(info.map).filter(v => v && v.hrs).length;
     if (!hrsN) throw new Error(`가맹점현황(${info.months.join(', ')})에 영업시간이 저장돼 있지 않습니다. 평일_오픈·평일_마감·주말_오픈·주말_마감(AG~AJ열)이 들어 있는 매장운영현황을, 이 index.html을 반영한 뒤 ⑧ 가맹점 현황 탭에 다시 올려주세요(조회 기간이 속한 달의 적용일로).`);
     const days = []; for (let d = start; d <= end; d = addDaysStr(d, 1)) days.push(d);
-    const rows = [], noData = [], noRoster = new Set(); let noStd = 0;
+    const rows = [], noData = [], noRoster = new Set(), selfMap = {}; let noStd = 0;
+    const selfN = Object.values(info.map).filter(v => v && v.selfPos).length;
+    Object.entries(info.map).forEach(([c, v]) => { if (v && v.selfPos && /^E/i.test(c) && !closedOn(c, end)) selfMap[c] = { code: c, name: v.name || '', team: v.team || '', ac: v.ac || '', group: v.group || '', days: 0, withOpen: 0 }; });
     for (const d of days) {
       const o = await loadHoursDay(d); if (!o) { noData.push(d); continue; }
       const dow = dowOf(d), wk = dow === 0 || dow === 6;
@@ -10537,6 +10541,7 @@ async function runHoursCheck() {
         if (!/^E/i.test(code)) return; // E점포코드(맘스터치)만 — C·D 코드(피자앤치킨·맘스피자)는 제외
         const v = info.map[code]; if (!v) { noRoster.add(code); return; }
         if (isTestStore(code, v.name) || closedOn(code, d)) return;
+        if (v.selfPos) { selfMap[code] = selfMap[code] || { code, name: v.name || '', team: v.team || '', ac: v.ac || '', group: v.group || '', days: 0, withOpen: 0 }; selfMap[code].days++; if (op) selfMap[code].withOpen++; return; } // 자체POS는 일자별 raw에서 제외
         const h = v.hrs, so = h ? hmMin(wk ? h.eo : h.wo) : null, sc0 = h ? hmMin(wk ? h.ec : h.wc) : null;
         const ao = hmMin(op), ac0 = hmMin(cl), aos = hmSec(op), acs0 = hmSec(cl);
         let sc = sc0 == null ? null : (sc0 < OH_CUT || (so != null && sc0 <= so) ? sc0 + 1440 : sc0);
@@ -10550,12 +10555,12 @@ async function runHoursCheck() {
           lateOpen, earlyClose, lateSec, earlySec, opSec: acs != null && aos != null ? acs - aos : null, opMin: ac != null && ao != null ? ac - ao : null });
       });
     }
-    ohLast = { start, end, tol, rows, noData, noRoster: [...noRoster], noStd, days };
+    ohLast = { start, end, tol, rows, selfPos: Object.values(selfMap).sort((a, b) => a.code.localeCompare(b.code)), selfN, noData, noRoster: [...noRoster], noStd, days };
     const R = rows, cnt = f => R.filter(f).length;
     const byStore = {}; R.forEach(r => { const a = byStore[r.code] || (byStore[r.code] = { code: r.code, name: r.name, team: r.team, ac: r.ac, days: 0, late: 0, early: 0, un: 0, lateMin: 0, earlyMin: 0 }); a.days++; if (r.lateOpen) { a.late++; a.lateMin += r.lateOpen; } if (r.earlyClose) { a.early++; a.earlyMin += r.earlyClose; } if (r.unopened) a.un++; });
     ohLast.stores = Object.values(byStore).sort((a, b) => (b.late + b.early + b.un) - (a.late + a.early + a.un) || a.code.localeCompare(b.code));
     const top = ohLast.stores.filter(a => a.late || a.early || a.un).slice(0, 30);
-    st.innerHTML = `<div>${noData.length ? `<span class="pill pill-warn">저장된 오픈·마감 자료 없는 날 ${noData.length}일</span> ` : ''}<span class="pill pill-neutral">매장일 ${fmtNum(R.length)}</span> <span class="pill ${cnt(r => r.lateOpen) ? 'pill-bad' : 'pill-ok'}">① 오픈 미준수 ${fmtNum(cnt(r => r.lateOpen))}</span> <span class="pill ${cnt(r => r.earlyClose) ? 'pill-bad' : 'pill-ok'}">② 마감 미준수 ${fmtNum(cnt(r => r.earlyClose))}</span> <span class="pill pill-warn">미오픈(오픈시간 없음) ${fmtNum(cnt(r => r.unopened))}</span> <span class="pill pill-neutral">기준시간 없음 ${fmtNum(noStd)}</span> <span class="pill pill-neutral">영업시간 저장 매장 ${fmtNum(hrsN)}/${fmtNum(info.order.length)}</span></div>
+    st.innerHTML = `<div>${noData.length ? `<span class="pill pill-warn">저장된 오픈·마감 자료 없는 날 ${noData.length}일</span> ` : ''}<span class="pill pill-neutral">매장일 ${fmtNum(R.length)}</span> <span class="pill ${cnt(r => r.lateOpen) ? 'pill-bad' : 'pill-ok'}">① 오픈 미준수 ${fmtNum(cnt(r => r.lateOpen))}</span> <span class="pill ${cnt(r => r.earlyClose) ? 'pill-bad' : 'pill-ok'}">② 마감 미준수 ${fmtNum(cnt(r => r.earlyClose))}</span> <span class="pill pill-warn">미오픈(오픈시간 없음) ${fmtNum(cnt(r => r.unopened))}</span> <span class="pill pill-neutral">기준시간 없음 ${fmtNum(noStd)}</span> <span class="pill pill-neutral">자체POS 제외 ${fmtNum(ohLast.selfPos.length)}곳${selfN ? '' : ' (현황에 POS 설치 대수 없음)'}</span> <span class="pill pill-neutral">영업시간 저장 매장 ${fmtNum(hrsN)}/${fmtNum(info.order.length)}</span></div>
       ${noStd ? '<div class="note">기준시간이 없는 매장은 판정하지 않았습니다 — ⑧ 탭에 AG~AJ 영업시간이 들어 있는 매장운영현황을 올려야 채워집니다.</div>' : ''}
       ${noRoster.size ? `<div class="note">가맹점현황에 없는 코드 ${noRoster.size}개는 제외했습니다.</div>` : ''}
       ${top.length ? tbTable(['E점포코드', '매장명', '팀', '담당 AC', '조회일수', '오픈 미준수(일)', '평균 지연(분)', '마감 미준수(일)', '평균 조기(분)', '미오픈(일)'], top.map(a => [a.code, esc(a.name), esc(a.team), esc(a.ac), fmtNum(a.days), fmtNum(a.late), a.late ? fmtNum(Math.round(a.lateMin / a.late)) : '–', fmtNum(a.early), a.early ? fmtNum(Math.round(a.earlyMin / a.early)) : '–', fmtNum(a.un)])) + '<div class="note">미준수·미오픈이 많은 순 상위 30개 매장입니다. 전체는 엑셀로 받으세요.</div>' : '<div class="note">미준수·미오픈 매장이 없습니다.</div>'}`;
@@ -10570,10 +10575,11 @@ function downloadHoursCheck() {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, sheet(['E점포코드', '매장명', '팀', '담당 AC', '조회일수', '오픈 미준수(일)', '평균 지연(분)', '마감 미준수(일)', '평균 조기(분)', '미오픈(일)'],
     R.stores.map(a => [a.code, a.name, a.team, a.ac, a.days, a.late, a.late ? Math.round(a.lateMin / a.late) : 0, a.early, a.early ? Math.round(a.earlyMin / a.early) : 0, a.un]), [12, 22, 7, 10, 10, 14, 13, 14, 13, 10]), '매장별 요약');
-  XLSX.utils.book_append_sheet(wb, sheet(['일자', '요일', '평일/주말', 'E점포코드', '매장명', '팀', '담당 AC', '실제 오픈', '실제 마감', '운영시간', '기준 오픈', '기준 마감', '①오픈시간 미준수', '②마감시간 미준수', '구분', '실매출액'],
-    R.rows.map(r => [r.date, r.dow, r.kind, r.code, r.name, r.team, r.ac, tm(r.open), tm(r.close), r.opSec == null ? '' : { n: r.opSec / 86400, z: '[h]:mm:ss' }, tm(r.stdOpen), tm(r.stdClose), r.lateSec ? { n: r.lateSec / 86400, z: '[h]:mm:ss' } : '', r.earlySec ? { n: r.earlySec / 86400, z: '[h]:mm:ss' } : '', r.unopened ? '미오픈' : r.noStd ? '기준없음' : (r.lateOpen || r.earlyClose) ? '미준수' : '준수', { n: r.sales || 0, z: '#,##0' }]),
-    [12, 6, 9, 12, 22, 7, 10, 11, 11, 12, 10, 10, 18, 18, 9, 12]), '일자별 raw');
-  const info = [['영업시간 준수 현황'], ['기간', `${R.start} ~ ${R.end}`], ['허용 오차(분)', R.tol], ['기준', '월~금 = 가맹점현황 AG~AH(평일 오픈·마감), 토·일 = AI~AJ(주말 오픈·마감)'], ['① 오픈시간 미준수', '실제 오픈이 기준 오픈보다 늦음(시:분:초 = 지연, 준수면 빈칸)'], ['② 마감시간 미준수', '실제 마감이 기준 마감보다 빠름(시:분:초 = 조기, 준수면 빈칸). 06:00 이전 마감은 다음날로 계산'], ['미오픈', '해당 일자에 오픈시간이 없는 매장'], ['저장된 자료 없는 날', R.noData.join(', ') || '없음'], ['기준시간 없는 매장일', R.noStd]];
+  XLSX.utils.book_append_sheet(wb, sheet(['일자', '요일', '평일/주말', 'E점포코드', '매장명', '팀', '담당 AC', '실매출액', '실제 오픈', '실제 마감', '운영시간', '기준 오픈', '기준 마감', '①오픈시간 미준수', '②마감시간 미준수', '구분'],
+    R.rows.map(r => [r.date, r.dow, r.kind, r.code, r.name, r.team, r.ac, { n: r.sales || 0, z: '#,##0' }, tm(r.open), tm(r.close), r.opSec == null ? '' : { n: r.opSec / 86400, z: '[h]:mm:ss' }, tm(r.stdOpen), tm(r.stdClose), r.lateSec ? { n: r.lateSec / 86400, z: '[h]:mm:ss' } : '', r.earlySec ? { n: r.earlySec / 86400, z: '[h]:mm:ss' } : '', r.unopened ? '미오픈' : r.noStd ? '기준없음' : (r.lateOpen || r.earlyClose) ? '미준수' : '준수']),
+    [12, 6, 9, 12, 22, 7, 10, 12, 11, 11, 12, 10, 10, 18, 18, 9]), '일자별 raw');
+  XLSX.utils.book_append_sheet(wb, sheet(['E점포코드', '매장명', '팀', '담당 AC', '가맹그룹', '조회일수', '오픈시간 있는 날', '구분'], R.selfPos.map(a => [a.code, a.name, a.team, a.ac, a.group, a.days, a.withOpen, '자체POS']), [12, 22, 7, 10, 14, 10, 14, 10]), '자체POS');
+  const info = [['영업시간 준수 현황'], ['기간', `${R.start} ~ ${R.end}`], ['허용 오차(분)', R.tol], ['기준', '월~금 = 가맹점현황 AG~AH(평일 오픈·마감), 토·일 = AI~AJ(주말 오픈·마감)'], ['① 오픈시간 미준수', '실제 오픈이 기준 오픈보다 늦음(시:분:초 = 지연, 준수면 빈칸)'], ['② 마감시간 미준수', '실제 마감이 기준 마감보다 빠름(시:분:초 = 조기, 준수면 빈칸). 06:00 이전 마감은 다음날로 계산'], ['미오픈', '해당 일자에 오픈시간이 없는 매장'], ['자체POS', '가맹점현황 "POS 설치 대수"가 0(자체)인 매장 — 일자별 raw·요약에서 빼고 "자체POS" 시트에 따로 표시'], ['저장된 자료 없는 날', R.noData.join(', ') || '없음'], ['기준시간 없는 매장일', R.noStd]];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(info), '안내');
   XLSX.writeFile(wb, `영업시간_준수현황_${R.start}_${R.end}.xlsx`);
 }
