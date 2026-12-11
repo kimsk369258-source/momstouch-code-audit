@@ -10512,16 +10512,16 @@ async function renderOhHistory(force) {
   if (!ohHistMonth || !months.includes(ohHistMonth)) ohHistMonth = months[0];
   mBox.innerHTML = months.map(m => `<button class="btn btn-sm ${m === ohHistMonth ? 'btn-primary' : 'btn-ghost'}" onclick="setOhHistMonth('${m}')">${m.slice(0, 4)}.${m.slice(5)} <span style="opacity:.7;">${dates.filter(d => d.startsWith(m)).length}</span></button>`).join('');
   const shown = dates.filter(d => d.startsWith(ohHistMonth)).sort().reverse();
-  tb.innerHTML = '<thead><tr><th>날짜</th><th class="num">매장 수</th><th class="num">오픈시간 있음</th><th class="num">오픈시간 없음</th><th>파일</th><th>저장 시각</th><th></th></tr></thead><tbody></tbody>';
+  tb.innerHTML = '<thead><tr><th>날짜</th><th class="num">매장 수</th><th class="num">오픈시간 있음</th><th class="num">오픈시간 없음</th><th class="num">총운영시간 있음</th><th>파일</th><th>저장 시각</th><th></th></tr></thead><tbody></tbody>';
   const need = shown.filter(d => force || !ohHistInfo[d]);
   for (let i = 0; i < need.length; i += 4) await Promise.all(need.slice(i, i + 4).map(async d => {
-    try { delete ohCache[d]; const o = await loadHoursDay(d); ohHistInfo[d] = o ? { n: o.rows.length, op: o.rows.filter(r => r[1]).length, f: o.fileName || '', t: o.savedAt || '' } : { n: 0, op: 0, f: '', t: '' }; } catch (e) { ohHistInfo[d] = { n: 0, op: 0, f: '', t: '' }; }
+    try { delete ohCache[d]; const o = await loadHoursDay(d); ohHistInfo[d] = o ? { n: o.rows.length, op: o.rows.filter(r => r[1]).length, tt: o.rows.filter(r => r[4]).length, f: o.fileName || '', t: o.savedAt || '' } : { n: 0, op: 0, f: '', t: '' }; } catch (e) { ohHistInfo[d] = { n: 0, op: 0, f: '', t: '' }; }
   }));
   const have = new Set(shown), today = formatDate(new Date()), miss = [];
   for (let d = ohHistMonth + '-01'; d.startsWith(ohHistMonth) && d < today; d = addDaysStr(d, 1)) if (!have.has(d)) miss.push(d);
   note.textContent = miss.length ? `이 달에 저장 안 된 날짜 ${miss.length}일: ${miss.map(d => d.slice(8) + '일').join(', ')}` : '';
   tb.querySelector('tbody').innerHTML = shown.map(d => { const x = ohHistInfo[d] || { n: 0, op: 0, f: '', t: '' };
-    return `<tr><td><strong>${esc(d)}</strong></td><td class="num">${fmtNum(x.n)}</td><td class="num">${fmtNum(x.op)}</td><td class="num">${fmtNum(x.n - x.op)}</td><td>${esc(x.f)}</td><td>${esc((x.t || '').replace('T', ' ').slice(0, 16))}</td><td><button class="btn btn-ghost btn-sm" onclick="deleteOhDay('${d}')">삭제</button></td></tr>`; }).join('') || '<tr><td colspan="7"><div class="empty">이 달에 저장된 날짜가 없습니다.</div></td></tr>';
+    return `<tr><td><strong>${esc(d)}</strong></td><td class="num">${fmtNum(x.n)}</td><td class="num">${fmtNum(x.op)}</td><td class="num">${fmtNum(x.n - x.op)}</td><td class="num">${x.n && !x.tt ? '<span class="pill pill-warn">없음 · 다시 저장</span>' : fmtNum(x.tt || 0)}</td><td>${esc(x.f)}</td><td>${esc((x.t || '').replace('T', ' ').slice(0, 16))}</td><td><button class="btn btn-ghost btn-sm" onclick="deleteOhDay('${d}')">삭제</button></td></tr>`; }).join('') || '<tr><td colspan="8"><div class="empty">이 달에 저장된 날짜가 없습니다.</div></td></tr>';
 }
 function setOhHistMonth(m) { ohHistMonth = m; renderOhHistory(); }
 async function deleteOhDay(d) {
@@ -10574,12 +10574,13 @@ async function runHoursCheck(force) {
     const hrsN = Object.values(info.map).filter(v => v && v.hrs).length;
     if (!hrsN) throw new Error(`가맹점현황(${info.months.join(', ')})에 영업시간이 저장돼 있지 않습니다. 평일_오픈·평일_마감·주말_오픈·주말_마감(AG~AJ열)이 들어 있는 매장운영현황을, 이 index.html을 반영한 뒤 ⑧ 가맹점 현황 탭에 다시 올려주세요(조회 기간이 속한 달의 적용일로).`);
     const days = []; for (let d = start; d <= end; d = addDaysStr(d, 1)) days.push(d);
-    const rows = [], noData = [], noRoster = new Set(), selfMap = {}; let noStd = 0;
+    const rows = [], noData = [], noTot = [], noRoster = new Set(), selfMap = {}; let noStd = 0;
     const SP = await ohSelfPosSet(end, info, force === true, () => { st.innerHTML = '<span class="pill pill-neutral">자체POS 구분을 위해 판매·입고 원장 읽는 중... (결과는 저장돼 다음부터는 바로 나옵니다)</span>'; }), selfN = SP.set.size;
     Object.entries(info.map).forEach(([c, v]) => { if (v && SP.set.has(c) && /^E/i.test(c) && !closedOn(c, end)) selfMap[c] = { code: c, name: v.name || '', team: v.team || '', ac: v.ac || '', group: v.group || '', days: 0, withOpen: 0 }; });
     for (const d of days) {
       const o = await loadHoursDay(d); if (!o) { noData.push(d); continue; }
       const dow = dowOf(d), wk = dow === 0 || dow === 6;
+      if (o.rows.length && !o.rows.some(r => r[4])) noTot.push(d);
       o.rows.forEach(([code, op, cl, sales, tot]) => {
         if (!/^E/i.test(code)) return; // E점포코드(맘스터치)만 — C·D 코드(피자앤치킨·맘스피자)는 제외
         const v = info.map[code]; if (!v) { noRoster.add(code); return; }
@@ -10604,6 +10605,7 @@ async function runHoursCheck(force) {
     ohLast.stores = Object.values(byStore).sort((a, b) => (b.late + b.early + b.un) - (a.late + a.early + a.un) || a.code.localeCompare(b.code));
     st.innerHTML = `<div>${noData.length ? `<span class="pill pill-warn">저장된 오픈·마감 자료 없는 날 ${noData.length}일</span> ` : ''}<span class="pill pill-neutral">매장일 ${fmtNum(R.length)}</span> <span class="pill ${cnt(r => r.lateOpen) ? 'pill-bad' : 'pill-ok'}">① 오픈 미준수 ${fmtNum(cnt(r => r.lateOpen))}</span> <span class="pill ${cnt(r => r.earlyClose) ? 'pill-bad' : 'pill-ok'}">② 마감 미준수 ${fmtNum(cnt(r => r.earlyClose))}</span> <span class="pill pill-warn">미오픈(오픈시간 없음) ${fmtNum(cnt(r => r.unopened))}</span> <span class="pill pill-neutral">기준시간 없음 ${fmtNum(noStd)}</span> <span class="pill pill-neutral">자체POS 제외 ${fmtNum(ohLast.selfPos.length)}곳${SP.cached ? '·' + SP.cached + ' 재사용' : ''}${SP.salesDays < 14 ? ' (판매 자료가 14일 미만이라 구분이 부정확할 수 있음)' : ''}</span> <span class="pill pill-neutral">영업시간 저장 매장 ${fmtNum(hrsN)}/${fmtNum(info.order.length)}</span></div>
       ${noStd ? '<div class="note">기준시간이 없는 매장은 판정하지 않았습니다 — ⑧ 탭에 AG~AJ 영업시간이 들어 있는 매장운영현황을 올려야 채워집니다.</div>' : ''}
+      ${noTot.length ? `<div class="note"><span class="pill pill-warn">총운영시간 없이 저장된 날짜 ${noTot.length}일</span> ${noTot.join(', ')} — 이 날짜는 운영시간을 오픈·마감 시각으로 계산합니다. 파일의 총운영시간을 쓰려면 다시 올려 저장하세요.</div>` : ''}
       ${noRoster.size ? `<div class="note">가맹점현황에 없는 코드 ${noRoster.size}개는 제외했습니다.</div>` : ''}`;
   } catch (e) { console.error(e); st.innerHTML = `<span class="pill pill-bad">${esc(e.message || String(e))}</span>`; }
 }
