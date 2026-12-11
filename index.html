@@ -10596,7 +10596,7 @@ async function runHoursCheck(force) {
         const lateSec = std && !unopened && aos > so * 60 + tol * 60 ? aos - so * 60 : 0, earlySec = std && acs != null && acs < sc * 60 - tol * 60 ? sc * 60 - acs : 0;
         const lateOpen = lateSec ? Math.max(1, Math.round(lateSec / 60)) : 0, earlyClose = earlySec ? Math.max(1, Math.round(earlySec / 60)) : 0;
         rows.push({ date: d, dow: DOW_KO[dow], kind: wk ? '주말' : '평일', code, name: v.name || '', team: v.team || '', ac: v.ac || '', open: op, close: cl, sales: sales || 0, stdOpen: so == null ? '' : minHm(so), stdClose: sc == null ? '' : minHm(sc), unopened, noStd: !std,
-          lateOpen, earlyClose, lateSec, earlySec, opSec: totSecOf(tot), // 파일 "총운영시간"을 그대로 쓴다(계산하지 않음). 없으면 빈칸 opMin: ac != null && ao != null ? ac - ao : null });
+          lateOpen, earlyClose, lateSec, earlySec, opSec: totSecOf(tot), opMin: ac != null && ao != null ? ac - ao : null }); // opSec = 파일 "총운영시간" 그대로(계산하지 않음, 없으면 빈칸)
       });
     }
     ohLast = { start, end, tol, rows, selfPos: Object.values(selfMap).sort((a, b) => a.code.localeCompare(b.code)), selfN, noData, noRoster: [...noRoster], noStd, days };
