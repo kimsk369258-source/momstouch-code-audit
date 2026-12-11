@@ -10596,7 +10596,7 @@ async function runHoursCheck(force) {
         const lateSec = std && !unopened && aos > so * 60 + tol * 60 ? aos - so * 60 : 0, earlySec = std && acs != null && acs < sc * 60 - tol * 60 ? sc * 60 - acs : 0;
         const lateOpen = lateSec ? Math.max(1, Math.round(lateSec / 60)) : 0, earlyClose = earlySec ? Math.max(1, Math.round(earlySec / 60)) : 0;
         rows.push({ date: d, dow: DOW_KO[dow], kind: wk ? '주말' : '평일', code, name: v.name || '', team: v.team || '', ac: v.ac || '', open: op, close: cl, sales: sales || 0, stdOpen: so == null ? '' : minHm(so), stdClose: sc == null ? '' : minHm(sc), unopened, noStd: !std,
-          lateOpen, earlyClose, lateSec, earlySec, opSec: totSecOf(tot) != null ? totSecOf(tot) : (acs != null && aos != null ? acs - aos : null), opMin: ac != null && ao != null ? ac - ao : null });
+          lateOpen, earlyClose, lateSec, earlySec, opSec: totSecOf(tot), // 파일 "총운영시간"을 그대로 쓴다(계산하지 않음). 없으면 빈칸 opMin: ac != null && ao != null ? ac - ao : null });
       });
     }
     ohLast = { start, end, tol, rows, selfPos: Object.values(selfMap).sort((a, b) => a.code.localeCompare(b.code)), selfN, noData, noRoster: [...noRoster], noStd, days };
@@ -10605,7 +10605,7 @@ async function runHoursCheck(force) {
     ohLast.stores = Object.values(byStore).sort((a, b) => (b.late + b.early + b.un) - (a.late + a.early + a.un) || a.code.localeCompare(b.code));
     st.innerHTML = `<div>${noData.length ? `<span class="pill pill-warn">저장된 오픈·마감 자료 없는 날 ${noData.length}일</span> ` : ''}<span class="pill pill-neutral">매장일 ${fmtNum(R.length)}</span> <span class="pill ${cnt(r => r.lateOpen) ? 'pill-bad' : 'pill-ok'}">① 오픈 미준수 ${fmtNum(cnt(r => r.lateOpen))}</span> <span class="pill ${cnt(r => r.earlyClose) ? 'pill-bad' : 'pill-ok'}">② 마감 미준수 ${fmtNum(cnt(r => r.earlyClose))}</span> <span class="pill pill-warn">미오픈(오픈시간 없음) ${fmtNum(cnt(r => r.unopened))}</span> <span class="pill pill-neutral">기준시간 없음 ${fmtNum(noStd)}</span> <span class="pill pill-neutral">자체POS 제외 ${fmtNum(ohLast.selfPos.length)}곳${SP.cached ? '·' + SP.cached + ' 재사용' : ''}${SP.salesDays < 14 ? ' (판매 자료가 14일 미만이라 구분이 부정확할 수 있음)' : ''}</span> <span class="pill pill-neutral">영업시간 저장 매장 ${fmtNum(hrsN)}/${fmtNum(info.order.length)}</span></div>
       ${noStd ? '<div class="note">기준시간이 없는 매장은 판정하지 않았습니다 — ⑧ 탭에 AG~AJ 영업시간이 들어 있는 매장운영현황을 올려야 채워집니다.</div>' : ''}
-      ${noTot.length ? `<div class="note"><span class="pill pill-warn">총운영시간 없이 저장된 날짜 ${noTot.length}일</span> ${noTot.join(', ')} — 이 날짜는 운영시간을 오픈·마감 시각으로 계산합니다. 파일의 총운영시간을 쓰려면 다시 올려 저장하세요.</div>` : ''}
+      ${noTot.length ? `<div class="note"><span class="pill pill-warn">총운영시간 없이 저장된 날짜 ${noTot.length}일</span> ${noTot.join(', ')} — 이 날짜는 운영시간이 빈칸으로 나옵니다. 파일을 다시 올려 "저장"하세요.</div>` : ''}
       ${noRoster.size ? `<div class="note">가맹점현황에 없는 코드 ${noRoster.size}개는 제외했습니다.</div>` : ''}`;
   } catch (e) { console.error(e); st.innerHTML = `<span class="pill pill-bad">${esc(e.message || String(e))}</span>`; }
 }
