@@ -613,6 +613,7 @@
         <div><label style="display:block; font-size:12px; color:#6b7280; margin-bottom:4px;">종료일</label><input type="date" id="ohEnd" class="search-input"></div>
         <div title="이 분 수까지는 준수로 봅니다"><label style="display:block; font-size:12px; color:#6b7280; margin-bottom:4px;">허용 오차(분)</label><input type="number" id="ohTol" class="search-input" value="0" min="0" style="width:90px;"></div>
         <button class="btn btn-primary btn-sm" onclick="runHoursCheck()">🔎 조회</button>
+        <button class="btn btn-ghost btn-sm" onclick="runHoursCheck(true)" title="저장된 자체POS 목록을 버리고 판매·입고 원장으로 다시 구합니다">♻ 자체POS 다시 계산</button>
         <button class="btn btn-ghost btn-sm" onclick="downloadHoursCheck()">📥 엑셀 다운로드</button>
       </div>
       <div id="ohCheckStatus" style="margin-top:8px;"></div>
@@ -10429,11 +10430,13 @@ function ohHeaderOf(json) {
   for (let i = 0; i < Math.min(json.length, 8); i++) {
     const r = (json[i] || []).map(v => String(v ?? '').replace(/\s/g, ''));
     const c = n => r.indexOf(n);
-    if (c('일자') >= 0 && c('매장코드') >= 0 && c('오픈시간') >= 0 && c('마감시간') >= 0) return { i, d: c('일자'), code: c('매장코드'), o: c('오픈시간'), c: c('마감시간'), s: c('실매출액') >= 0 ? c('실매출액') : (json[i + 1] || []).map(v => String(v ?? '').replace(/\s/g, '')).indexOf('실매출액') };
+    if (c('일자') >= 0 && c('매장코드') >= 0 && c('오픈시간') >= 0 && c('마감시간') >= 0) return { i, d: c('일자'), code: c('매장코드'), o: c('오픈시간'), c: c('마감시간'), t: c('총운영시간'), s: c('실매출액') >= 0 ? c('실매출액') : (json[i + 1] || []).map(v => String(v ?? '').replace(/\s/g, '')).indexOf('실매출액') };
   }
   return null;
 }
 let ohPending = null;
+// 파일의 "총운영시간"(예: 11시간49분, 65시간57분)을 초로. 못 읽으면 null
+const totSecOf = t => { const m = String(t || '').match(/(\d+)\s*시간\s*(?:(\d+)\s*분)?/) || String(t || '').match(/^(\d+):(\d{2})(?::\d{2})?$/); return m ? (+m[1]) * 3600 + (+(m[2] || 0)) * 60 : null; };
 async function ohHandleFiles(files) {
   const st = document.getElementById('ohStatus'); files = [...files]; if (!files.length) return;
   st.innerHTML = '<span class="pill pill-neutral">읽는 중...</span>'; ohPending = null;
@@ -10451,11 +10454,11 @@ async function ohHandleFiles(files) {
       for (let k = H.i + 1; k < json.length; k++) {
         const r = json[k] || [], d = dstr(r[H.d]); if (!d) continue;
         let code = String(r[H.code] ?? '').trim(); if (!/^[A-Z]\d{4,}$/i.test(code)) continue; code = code.toUpperCase();
-        const o = tstr(r[H.o]), c = tstr(r[H.c]), sales = H.s >= 0 ? Math.round(Number(r[H.s]) || 0) : 0;
+        const o = tstr(r[H.o]), c = tstr(r[H.c]), sales = H.s >= 0 ? Math.round(Number(r[H.s]) || 0) : 0, tot = H.t >= 0 ? String(r[H.t] ?? '').trim() : '';
         const arr = by[d] || (by[d] = {}), prev = arr[code];
         if (prev) { // 같은 날 같은 매장이 여러 줄이면(포스 여러 대·파일 중복) 가장 이른 오픈·가장 늦은 마감으로 합친다
-          if (o && (!prev[1] || o < prev[1])) prev[1] = o; if (c && (!prev[2] || c > prev[2])) prev[2] = c; prev[3] += sales;
-        } else arr[code] = [code, o, c, sales];
+          if (o && (!prev[1] || o < prev[1])) prev[1] = o; if (c && (!prev[2] || c > prev[2])) prev[2] = c; prev[3] += sales; if (!prev[4]) prev[4] = tot; else if (tot && totSecOf(tot) > totSecOf(prev[4])) prev[4] = tot;
+        } else arr[code] = [code, o, c, sales, tot];
         n++; got++;
       }
       if (got) names.push(file.name); else bad.push(`${file.name}: 읽을 수 있는 행이 없음`);
@@ -10535,7 +10538,22 @@ async function loadHoursDay(d) {
   return ohCache[d];
 }
 // ⑦ 탭 "자체POS 구분"과 같은 기준: 가맹점현황(직영 제외)에 있고, 최근 8주 판매 원장에는 판매 기록이 전혀 없는데 입고 원장에는 입고가 있는 매장.
-async function ohSelfPosSet(E, info) {
+let ohSelfMem = null; // { E, at, codes:Set, salesDays }
+async function ohSelfPosSet(E, info, force, onCompute) {
+  // 자체POS 목록은 잘 바뀌지 않으니 한 번 구한 결과를 재사용한다: 메모리(12시간) → ⑦ 탭 분석 결과 → 저장본(3일). 기준일이 14일 이내로 가까우면 같은 결과로 본다.
+  const near = (e, at, ttl) => e && Math.abs((new Date(e) - new Date(E)) / 86400000) <= 14 && Date.now() - at < ttl;
+  if (!force) {
+    if (ohSelfMem && near(ohSelfMem.E, ohSelfMem.at, 12 * 3600e3)) return { set: ohSelfMem.codes, salesDays: ohSelfMem.salesDays, cached: '메모리' };
+    if (closureLast && closureLast.selfPos && Math.abs((new Date(closureLast.E) - new Date(E)) / 86400000) <= 14) return { set: new Set(closureLast.selfPos), salesDays: (closureLast.salesDays || []).length, cached: '⑦ 탭' };
+    try { const raw = await storageGet('selfpos_cache'); const c = raw ? JSON.parse(raw) : null; if (c && near(c.E, Date.parse(c.at), 3 * 86400e3)) { ohSelfMem = { E: c.E, at: Date.parse(c.at), codes: new Set(c.codes), salesDays: c.salesDays }; return { set: ohSelfMem.codes, salesDays: c.salesDays, cached: '저장본' }; } } catch (e) { /* 무시 */ }
+  }
+  if (onCompute) onCompute();
+  const res = await ohSelfPosCompute(E, info);
+  ohSelfMem = { E, at: Date.now(), codes: res.set, salesDays: res.salesDays };
+  try { await storageSet('selfpos_cache', JSON.stringify({ E, at: nowISO(), codes: [...res.set], salesDays: res.salesDays })); } catch (e) { /* 무시 */ }
+  return res;
+}
+async function ohSelfPosCompute(E, info) {
   const from = addDaysStr(E, -55), months = []; for (let m = from.slice(0, 7); m <= E.slice(0, 7); m = addDaysStr(m + '-28', 5).slice(0, 7)) months.push(m);
   const [S, R] = await Promise.all([ledgerLoadMonthsCached(LEDGER_SOLD, months), ledgerLoadMonthsCached(LEDGER_RECV, months)]);
   if (!soldDates) await loadSoldDates();
@@ -10546,7 +10564,7 @@ async function ohSelfPosSet(E, info) {
   return { set: new Set(infoCodes.filter(c => !opens.has(c) && recvIn.has(c))), from, salesDays: salesDays.length };
 }
 let ohLast = null;
-async function runHoursCheck() {
+async function runHoursCheck(force) {
   const st = document.getElementById('ohCheckStatus'), start = document.getElementById('ohStart').value, end = document.getElementById('ohEnd').value, tol = Math.max(0, Number(document.getElementById('ohTol').value) || 0);
   if (!start || !end || start > end) { st.innerHTML = '<span class="pill pill-warn">기간(시작~종료)을 확인하세요.</span>'; return; }
   st.innerHTML = '<span class="pill pill-neutral">불러오는 중...</span>';
@@ -10557,13 +10575,12 @@ async function runHoursCheck() {
     if (!hrsN) throw new Error(`가맹점현황(${info.months.join(', ')})에 영업시간이 저장돼 있지 않습니다. 평일_오픈·평일_마감·주말_오픈·주말_마감(AG~AJ열)이 들어 있는 매장운영현황을, 이 index.html을 반영한 뒤 ⑧ 가맹점 현황 탭에 다시 올려주세요(조회 기간이 속한 달의 적용일로).`);
     const days = []; for (let d = start; d <= end; d = addDaysStr(d, 1)) days.push(d);
     const rows = [], noData = [], noRoster = new Set(), selfMap = {}; let noStd = 0;
-    st.innerHTML = '<span class="pill pill-neutral">자체POS 구분을 위해 판매·입고 원장 읽는 중... (처음 한 번은 오래 걸리고 이후는 재사용됩니다)</span>';
-    const SP = await ohSelfPosSet(end, info), selfN = SP.set.size;
+    const SP = await ohSelfPosSet(end, info, force === true, () => { st.innerHTML = '<span class="pill pill-neutral">자체POS 구분을 위해 판매·입고 원장 읽는 중... (결과는 저장돼 다음부터는 바로 나옵니다)</span>'; }), selfN = SP.set.size;
     Object.entries(info.map).forEach(([c, v]) => { if (v && SP.set.has(c) && /^E/i.test(c) && !closedOn(c, end)) selfMap[c] = { code: c, name: v.name || '', team: v.team || '', ac: v.ac || '', group: v.group || '', days: 0, withOpen: 0 }; });
     for (const d of days) {
       const o = await loadHoursDay(d); if (!o) { noData.push(d); continue; }
       const dow = dowOf(d), wk = dow === 0 || dow === 6;
-      o.rows.forEach(([code, op, cl, sales]) => {
+      o.rows.forEach(([code, op, cl, sales, tot]) => {
         if (!/^E/i.test(code)) return; // E점포코드(맘스터치)만 — C·D 코드(피자앤치킨·맘스피자)는 제외
         const v = info.map[code]; if (!v) { noRoster.add(code); return; }
         if (isTestStore(code, v.name) || closedOn(code, d)) return;
@@ -10578,14 +10595,14 @@ async function runHoursCheck() {
         const lateSec = std && !unopened && aos > so * 60 + tol * 60 ? aos - so * 60 : 0, earlySec = std && acs != null && acs < sc * 60 - tol * 60 ? sc * 60 - acs : 0;
         const lateOpen = lateSec ? Math.max(1, Math.round(lateSec / 60)) : 0, earlyClose = earlySec ? Math.max(1, Math.round(earlySec / 60)) : 0;
         rows.push({ date: d, dow: DOW_KO[dow], kind: wk ? '주말' : '평일', code, name: v.name || '', team: v.team || '', ac: v.ac || '', open: op, close: cl, sales: sales || 0, stdOpen: so == null ? '' : minHm(so), stdClose: sc == null ? '' : minHm(sc), unopened, noStd: !std,
-          lateOpen, earlyClose, lateSec, earlySec, opSec: acs != null && aos != null ? acs - aos : null, opMin: ac != null && ao != null ? ac - ao : null });
+          lateOpen, earlyClose, lateSec, earlySec, opSec: totSecOf(tot) != null ? totSecOf(tot) : (acs != null && aos != null ? acs - aos : null), opMin: ac != null && ao != null ? ac - ao : null });
       });
     }
     ohLast = { start, end, tol, rows, selfPos: Object.values(selfMap).sort((a, b) => a.code.localeCompare(b.code)), selfN, noData, noRoster: [...noRoster], noStd, days };
     const R = rows, cnt = f => R.filter(f).length;
     const byStore = {}; R.forEach(r => { const a = byStore[r.code] || (byStore[r.code] = { code: r.code, name: r.name, team: r.team, ac: r.ac, days: 0, late: 0, early: 0, un: 0, lateMin: 0, earlyMin: 0 }); a.days++; if (r.lateOpen) { a.late++; a.lateMin += r.lateOpen; } if (r.earlyClose) { a.early++; a.earlyMin += r.earlyClose; } if (r.unopened) a.un++; });
     ohLast.stores = Object.values(byStore).sort((a, b) => (b.late + b.early + b.un) - (a.late + a.early + a.un) || a.code.localeCompare(b.code));
-    st.innerHTML = `<div>${noData.length ? `<span class="pill pill-warn">저장된 오픈·마감 자료 없는 날 ${noData.length}일</span> ` : ''}<span class="pill pill-neutral">매장일 ${fmtNum(R.length)}</span> <span class="pill ${cnt(r => r.lateOpen) ? 'pill-bad' : 'pill-ok'}">① 오픈 미준수 ${fmtNum(cnt(r => r.lateOpen))}</span> <span class="pill ${cnt(r => r.earlyClose) ? 'pill-bad' : 'pill-ok'}">② 마감 미준수 ${fmtNum(cnt(r => r.earlyClose))}</span> <span class="pill pill-warn">미오픈(오픈시간 없음) ${fmtNum(cnt(r => r.unopened))}</span> <span class="pill pill-neutral">기준시간 없음 ${fmtNum(noStd)}</span> <span class="pill pill-neutral">자체POS 제외 ${fmtNum(ohLast.selfPos.length)}곳${SP.salesDays < 14 ? ' (판매 자료가 14일 미만이라 구분이 부정확할 수 있음)' : ''}</span> <span class="pill pill-neutral">영업시간 저장 매장 ${fmtNum(hrsN)}/${fmtNum(info.order.length)}</span></div>
+    st.innerHTML = `<div>${noData.length ? `<span class="pill pill-warn">저장된 오픈·마감 자료 없는 날 ${noData.length}일</span> ` : ''}<span class="pill pill-neutral">매장일 ${fmtNum(R.length)}</span> <span class="pill ${cnt(r => r.lateOpen) ? 'pill-bad' : 'pill-ok'}">① 오픈 미준수 ${fmtNum(cnt(r => r.lateOpen))}</span> <span class="pill ${cnt(r => r.earlyClose) ? 'pill-bad' : 'pill-ok'}">② 마감 미준수 ${fmtNum(cnt(r => r.earlyClose))}</span> <span class="pill pill-warn">미오픈(오픈시간 없음) ${fmtNum(cnt(r => r.unopened))}</span> <span class="pill pill-neutral">기준시간 없음 ${fmtNum(noStd)}</span> <span class="pill pill-neutral">자체POS 제외 ${fmtNum(ohLast.selfPos.length)}곳${SP.cached ? '·' + SP.cached + ' 재사용' : ''}${SP.salesDays < 14 ? ' (판매 자료가 14일 미만이라 구분이 부정확할 수 있음)' : ''}</span> <span class="pill pill-neutral">영업시간 저장 매장 ${fmtNum(hrsN)}/${fmtNum(info.order.length)}</span></div>
       ${noStd ? '<div class="note">기준시간이 없는 매장은 판정하지 않았습니다 — ⑧ 탭에 AG~AJ 영업시간이 들어 있는 매장운영현황을 올려야 채워집니다.</div>' : ''}
       ${noRoster.size ? `<div class="note">가맹점현황에 없는 코드 ${noRoster.size}개는 제외했습니다.</div>` : ''}`;
   } catch (e) { console.error(e); st.innerHTML = `<span class="pill pill-bad">${esc(e.message || String(e))}</span>`; }
