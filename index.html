@@ -2999,6 +2999,21 @@ function renderDailyResults(reports) {
 // 여러 날짜를 한 번에 업로드/처리했을 때, 그 날짜들의 이상 항목을 전부 모아서 한
 // 파일로 내려받는다. 기준표(등록된 내용)는 한 번만 포함하고, 그 뒤에 각 날짜의
 // 이상 항목을 이어붙인다 — 날짜별로 따로 "통합 다운로드"를 누를 필요가 없게 하기 위함.
+// 이미 이 파일에 나오는 세트(기준표 등록 세트 또는 이상 항목의 세트)는 그 세트의 구성품도 같이 넣는다 —
+// 구성품이 소분류코드 등으로 이미 분류돼 이상·간접 분류에 안 잡혀도 합본처럼 세트 아래에 나오도록.
+async function addSetRefRows(rows, dates, isAlreadyRegistered, registeredKeys) {
+  const shownSets = new Set();
+  rows.forEach(r => { if (r[6] && (r[8] === '사이드모상품' || r[8] === '일반판매상품')) shownSets.add(r[6]); });
+  dates.forEach(d => (anomaliesCache[d] || []).forEach(a => { if (a.productCode && a.gubun === '사이드모상품') shownSets.add(a.productCode); }));
+  for (const d of dates) {
+    (await loadSetRows(d)).forEach(r => {
+      if (!shownSets.has(r[6])) return;
+      if (r[8] === '사이드모상품') { if (!isAlreadyRegistered(r[6], '', r[9])) rows.push(r.slice()); return; }
+      if (registeredKeys.has(r[6] + '|' + r[7])) return; // 이미 (상품코드|사이드상품코드)로 등록된 구성품은 기준표 행이 있다
+      rows.push(r.slice());
+    });
+  }
+}
 async function exportAllDatesCombinedFile() {
   const dates = Object.keys(anomaliesCache).sort();
   if (dates.length === 0) { alert('처리된 날짜가 없습니다.'); return; }
@@ -3065,6 +3080,7 @@ async function exportAllDatesCombinedFile() {
     rows.push([x.majorCode, x.majorName, x.midCode, x.midName, x.code, x.minorName, x.productCode, x.sideProductCode, x.gubun, x.productName,
       c.salesCat || '', c.cat || '', c.detail1 || '', c.detail2 || '', c.factor ?? '', c.pfactor ?? '']);
   }));
+  await addSetRefRows(rows, dates, isAlreadyRegistered, registeredKeys);
   const dedupedRows = dedupeExactRows(rows);
   sortByProductCode(dedupedRows);
   const blob = buildExportBlob(COMBINED_HEADER, dedupedRows);
@@ -3177,11 +3193,12 @@ function dedupeExactRows(rows) {
     if (groupRows.length < 2) return;
     const minors = new Set(groupRows.map(r => r[CH_MINOR_IDX] || ''));
     const names = new Set(groupRows.map(r => r[CH_NAME_IDX]));
-    if (minors.size < 2 && names.size < 2) return; // 완전히 똑같은 중복이면(이미 위에서 처리됨) 여기서 더 볼 필요 없음
-    let keepRow = groupRows[groupRows.length - 1]; // 기본값: 마지막(가장 최근) 것
-    for (const r of groupRows) {
-      if (r[CH_MINOR_IDX]) { keepRow = r; break; } // 소분류코드가 있는 쪽을 우선
-    }
+    // 완전히 똑같은 행은 위에서 이미 걸렀다. 여기 남은 건 소분류코드·이름이 같아도 채워진 칸이 다른 중복
+    // (예: 4066 — 분류가 빈 이상 항목 행 + 소분류명·보정값이 채워진 기준표 행)이므로 정보가 더 많은 쪽 하나만 남긴다.
+    const info = r => r.slice(10).filter(v => String(v ?? '').trim() !== '').length * 100 + (r[5] ? 10 : 0) + (r[CH_MINOR_IDX] ? 1 : 0);
+    let keepRow = groupRows[groupRows.length - 1]; // 정보량이 같으면 마지막(가장 최근) 것
+    let best = info(keepRow);
+    for (const r of groupRows) { const v = info(r); if (v > best) { best = v; keepRow = r; } }
     groupRows.forEach(r => { if (r !== keepRow) toDrop2.add(r); });
   }
   parentGroups.forEach(resolveDuplicateGroup);
@@ -3328,17 +3345,7 @@ async function exportCombinedFile(date) {
     ]);
   });
 
-  // 이미 이 파일에 나오는 세트(기준표 등록 세트 또는 이상 항목의 세트)는, 그 세트의 구성품도 같이 보여준다 —
-  // 구성품이 소분류코드 등으로 이미 분류돼 이상·간접 분류에 안 잡혀도 합본처럼 세트 아래에 나오도록.
-  const shownSets = new Set();
-  rows.forEach(r => { if (r[6] && (r[8] === '사이드모상품' || r[8] === '일반판매상품')) shownSets.add(r[6]); });
-  (anomaliesCache[date] || []).forEach(a => { if (a.productCode && a.gubun === '사이드모상품') shownSets.add(a.productCode); });
-  (await loadSetRows(date)).forEach(r => {
-    if (!shownSets.has(r[6])) return;
-    if (r[8] === '사이드모상품') { if (!isAlreadyRegistered(r[6], '', r[9])) rows.push(r.slice()); return; }
-    if (registeredKeys.has(r[6] + '|' + r[7])) return; // 이미 (상품코드|사이드상품코드)로 등록된 구성품은 기준표 행이 있다
-    rows.push(r.slice());
-  });
+  await addSetRefRows(rows, [date], isAlreadyRegistered, registeredKeys);
 
   const dedupedRows = dedupeExactRows(rows);
   sortByProductCode(dedupedRows);
