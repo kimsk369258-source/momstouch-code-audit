@@ -314,17 +314,6 @@
       <div class="status-line" id="dailyUploadStatus" style="margin-top:10px;"></div>
     </div>
 
-    <div class="card">
-      <h2>매장 오픈·마감 현황(월별) 업로드</h2>
-      <div class="card-sub">POS "매장 오픈 마감 현황(월별)" 상세 엑셀(일자·매장코드·오픈시간·마감시간)을 올리면 날짜별로 미리 보여주고, <strong>"저장" 버튼을 눌러야 일자별로 저장</strong>됩니다(③ 이력 탭에 표시). 같은 날짜를 다시 저장하면 덮어씁니다. 영업시간 준수 여부는 ⑤ 데이터 추출 탭 "영업시간 준수 현황"에서 가맹점현황(⑧ 탭) 영업시간 기준으로 추출합니다.</div>
-      <div class="drop-zone" id="ohDropZone">
-        <div class="dz-icon">🕘</div>
-        <div class="dz-text">매장 오픈 마감 현황(월별) 엑셀 여러 개를 여기로 드래그하거나 클릭</div>
-        <div class="dz-hint">.xlsx / .xls / .csv · 여러 파일 동시 선택 가능(날짜별로 따로 받은 파일도 OK)</div>
-      </div>
-      <input type="file" id="ohFileInput" accept=".xlsx,.xls,.csv" multiple>
-      <div class="status-line" id="ohStatus" style="margin-top:10px;"></div>
-    </div>
 
     <div id="dailyResults"></div>
       <div class="card">
@@ -348,6 +337,17 @@
       </div>
       <input type="file" id="hrFileInput" accept=".xlsx,.xls,.csv" multiple style="display:none;">
       <div id="hrStatus" style="margin-top:8px;"></div>
+    </div>
+    <div class="card">
+      <h2>매장 오픈·마감 현황(월별) 업로드</h2>
+      <div class="card-sub">POS "매장 오픈 마감 현황(월별)" 상세 엑셀(일자·매장코드·오픈시간·마감시간)을 올리면 날짜별로 미리 보여주고, <strong>"저장" 버튼을 눌러야 일자별로 저장</strong>됩니다(③ 이력 탭에 표시). 같은 날짜를 다시 저장하면 덮어씁니다. 영업시간 준수 여부는 ⑤ 데이터 추출 탭 "영업시간 준수 현황"에서 가맹점현황(⑧ 탭) 영업시간 기준으로 추출합니다.</div>
+      <div class="drop-zone" id="ohDropZone">
+        <div class="dz-icon">🕘</div>
+        <div class="dz-text">매장 오픈 마감 현황(월별) 엑셀 여러 개를 여기로 드래그하거나 클릭</div>
+        <div class="dz-hint">.xlsx / .xls / .csv · 여러 파일 동시 선택 가능(날짜별로 따로 받은 파일도 OK)</div>
+      </div>
+      <input type="file" id="ohFileInput" accept=".xlsx,.xls,.csv" multiple>
+      <div class="status-line" id="ohStatus" style="margin-top:10px;"></div>
     </div>
 </section>
 
@@ -924,6 +924,7 @@ let masterProductCodeOverrides = {};
 // 무조건 이 분류를 적용한다. 콜라/소스류처럼 계속 새 변형(새 상품코드)이 생기는
 // 항목을 매번 정확히 등록할 필요 없이 한 번에 처리하기 위함.
 let masterKeywordRules = []; // [{keyword, cat, detail1, detail2, factor}]
+const setRowsCache = {}; // date -> 세트·구성품 참고 행(통합 파일용)
 const indirectCache = {}; // date -> 간접 분류 목록
 // 업로드한 기준표 파일을 가공하지 않고 그대로 저장해둔 것 — 다운로드 시 이걸 그대로
 // 돌려줘야 "올린 그대로 다시 나온다"가 보장된다. { header: [...], rows: [[...], ...] }
@@ -2550,7 +2551,7 @@ async function processRawDailyFiles(fileList) {
         productCode: productCodeVal, sideProductCode: sideProductCodeVal, productName,
         gubun: gubunVal, storeCode: storeCodeVal,
         revenue: cols.realSales3 >= 0 ? toNum(r[cols.realSales3]) : (cols.totalSales >= 0 ? toNum(r[cols.totalSales]) : 0),
-        cat, salesCat, detail1, src, srcLabel,
+        cat, salesCat, detail1, detail2, factor, patty, src, srcLabel,
       });
 
       // 세부구분1/2(=발주품목)이 매칭되는 상품이면, 매장별 판매(소진)량을 누적 추적한다.
@@ -2905,11 +2906,28 @@ function buildDateReport(date, itemsForDate, parentNameByCode, childrenByCode) {
   });
   const indirect = Object.values(indirectMap).sort((a, b) => b.revenue - a.revenue).slice(0, 300); // 저장 용량 때문에 매출 상위 300건까지
 
-  return {
+  // ── 세트 구성 참고 행: 세트(사이드모상품)와 그 구성품(사이드상품) 전체를 통합 파일용 행(16칸)으로 담아둔다.
+  // 구성품은 소분류코드 등으로 이미 분류돼 이상 목록·간접 분류에 안 나오므로, 세트가 기준표에 등록된 경우
+  // (예: 5128 [행사]싸이버거+불고기버거) 통합 파일에 세트만 보이고 구성품이 빠지던 문제를 막는다.
+  const setRows = [], setSeen = new Set();
+  itemsForDate.forEach(item => {
+    if (!item.productCode || (item.gubun !== '사이드모상품' && item.gubun !== '사이드상품')) return;
+    const key = item.productCode + '|' + (item.gubun === '사이드상품' ? item.sideProductCode : '') + '|' + item.gubun;
+    if (setSeen.has(key) || setRows.length >= 3000) return;
+    setSeen.add(key);
+    setRows.push([item.majorCode || '', item.majorName || '', item.midCode || '', item.midName || '', item.minorCode || '', item.minorName || '',
+      item.productCode, item.gubun === '사이드상품' ? item.sideProductCode : '', item.gubun, item.productName || '',
+      item.salesCat || '', item.cat || '', item.detail1 || '', item.detail2 || '', item.factor ?? '', item.patty ?? '']);
+  });
+
+  const report = {
     date, uploadedAt: nowISO(), totalRows: itemsForDate.length,
     totalRevenue, uniqueCodes: Object.keys(agg).length,
     anomalies, indirect, status: anomalies.length === 0 ? 'ok' : 'issue',
   };
+  // 저장 용량(문서 1MB 한도) 때문에 setRows는 저장되는 JSON에는 넣지 않는다(열거 불가 속성) — 업로드·재분류 직후 화면에서만 쓴다.
+  Object.defineProperty(report, 'setRows', { value: setRows, enumerable: false });
+  return report;
 }
 
 // ── 다운로드용 CSV 만들기 ──
@@ -3310,6 +3328,18 @@ async function exportCombinedFile(date) {
     ]);
   });
 
+  // 이미 이 파일에 나오는 세트(기준표 등록 세트 또는 이상 항목의 세트)는, 그 세트의 구성품도 같이 보여준다 —
+  // 구성품이 소분류코드 등으로 이미 분류돼 이상·간접 분류에 안 잡혀도 합본처럼 세트 아래에 나오도록.
+  const shownSets = new Set();
+  rows.forEach(r => { if (r[6] && (r[8] === '사이드모상품' || r[8] === '일반판매상품')) shownSets.add(r[6]); });
+  (anomaliesCache[date] || []).forEach(a => { if (a.productCode && a.gubun === '사이드모상품') shownSets.add(a.productCode); });
+  (await loadSetRows(date)).forEach(r => {
+    if (!shownSets.has(r[6])) return;
+    if (r[8] === '사이드모상품') { if (!isAlreadyRegistered(r[6], '', r[9])) rows.push(r.slice()); return; }
+    if (registeredKeys.has(r[6] + '|' + r[7])) return; // 이미 (상품코드|사이드상품코드)로 등록된 구성품은 기준표 행이 있다
+    rows.push(r.slice());
+  });
+
   const dedupedRows = dedupeExactRows(rows);
   sortByProductCode(dedupedRows);
 
@@ -3405,6 +3435,7 @@ function dayCardHTML(report, showSaveBtn) {
   const id = 'day-' + report.date.replace(/-/g,'');
   anomaliesCache[report.date] = report.anomalies; // 이상목록 다운로드 버튼이 참조할 수 있도록 캐시
   indirectCache[report.date] = report.indirect || [];
+  setRowsCache[report.date] = report.setRows || [];
   const indirect = report.indirect || [];
   const statusPill = report.status === 'ok'
     ? `<span class="pill pill-ok">✓ 이상 없음</span>`
@@ -3725,11 +3756,21 @@ async function saveDayReport(date, btnEl) {
     setSaveStatus(btnEl, `<span class="pill pill-bad">✗ 저장 실패</span> ${esc(err.message)}`);
   } finally { daySaveWaiting--; }
 }
+// 세트·구성품 참고 행은 날짜 문서(1MB 한도)와 따로 저장한다 — 통합 다운로드가 새로고침 뒤에도 구성품을 넣을 수 있도록.
+async function saveSetRows(date, report) {
+  try { if (report && report.setRows) await storageSetLarge('setrows:' + date, JSON.stringify(report.setRows)); }
+  catch (e) { console.error('setrows save failed', e); }
+}
+async function loadSetRows(date) {
+  if (setRowsCache[date] && setRowsCache[date].length) return setRowsCache[date];
+  try { const raw = await storageGetLarge('setrows:' + date); const a = raw ? JSON.parse(raw) : []; setRowsCache[date] = a; return a; } catch (e) { return []; }
+}
 async function saveDayReportInner(date, report, btnEl) {
   if (btnEl) btnEl.textContent = '저장 중...';
   {
     const ok = await withTimeout(storageSet('daily:' + date, JSON.stringify(report)), 60000, '대조 결과 저장');
     if (!ok) throw new Error('대조 결과 저장 실패 — 로그인이 유지되어 있는지 확인해주세요.');
+    await saveSetRows(date, report);
 
     // ── 나머지 저장은 서로 독립이라 동시에 진행한다(전체 시간 = 가장 오래 걸리는 작업 하나 수준) ──
     const t0 = Date.now(); const timing = {};
@@ -3904,6 +3945,7 @@ async function reclassifyOneDateSilently(date) {
   await uploadExportBlob(date, blob);
   const ok = await storageSet('daily:' + date, JSON.stringify(newReport));
   if (!ok) throw new Error('저장 실패');
+  await saveSetRows(date, newReport);
   await saveCatQtyForDate(date, Object.values(categoryQtyMap));
   await saveConsumptionLedger(date, consumptionMap);
   try { await saveDaySum(buildDaySum(date, items, Object.values(categoryQtyMap), Object.values(consumptionMap), await ensureDirectCodes())); } catch (e) { console.warn('daysum save failed', date, e); }
@@ -4019,7 +4061,7 @@ async function reclassifyAndRedownload(date, btnEl) {
         productCode: productCodeVal, sideProductCode: sideProductCodeVal, productName,
         gubun: gubunVal, storeCode: storeCodeVal,
         revenue: cols.realSales3 >= 0 ? toNum(r[cols.realSales3]) : (cols.totalSales >= 0 ? toNum(r[cols.totalSales]) : 0),
-        cat, salesCat, detail1, src, srcLabel,
+        cat, salesCat, detail1, detail2, factor, patty, src, srcLabel,
       });
       if (productCodeVal && gubunVal === '사이드모상품' && !parentNameByCode[productCodeVal]) parentNameByCode[productCodeVal] = productName;
       if (productCodeVal && gubunVal === '사이드상품') {
@@ -4037,6 +4079,7 @@ async function reclassifyAndRedownload(date, btnEl) {
     await uploadExportBlob(date, blob);
     const ok = await storageSet('daily:' + date, JSON.stringify(newReport));
     if (!ok) throw new Error('재분류된 대조 결과 저장에 실패했습니다.');
+    await saveSetRows(date, newReport);
     await saveCatQtyForDate(date, Object.values(categoryQtyMap));
     await saveConsumptionLedger(date, consumptionMap);
     try { await saveDaySum(buildDaySum(date, items, Object.values(categoryQtyMap), Object.values(consumptionMap), await ensureDirectCodes())); } catch (e) { console.warn('daysum save failed', date, e); } // 일 요약·매장별 매출(비프/피자 P.mix)도 새 분류로 갱신
@@ -4287,7 +4330,7 @@ async function deleteConsumptionForDate(date) {
 
 async function deleteDayReport(date) {
   if (!confirm(`${date} 대조 이력을 삭제할까요?`)) return;
-  await storageDelete('daily:' + date);
+  await storageDelete('daily:' + date); try { await storageDelete('setrows:' + date); } catch (e) {}
   await deleteCatQtyForDate(date);
   await deleteConsumptionForDate(date);
   try { await ledgerDeleteDate(LEDGER_SOLD, date); await updateDocSafe(doc(db, 'meta', 'sold_dates'), new FieldPath('dates', date)); if (soldDates) soldDates.delete(date); } catch (e) { console.error('ledger delete failed', e); }
@@ -6390,12 +6433,12 @@ const promoSameChannelOrAll = (q, p) => q.type === 'holiday' || q.channel === p.
 const promoOtherChannel = (q, p) => q.type === 'promo' && promoKindOf(q) !== 'ip' && q.channel !== p.channel;
 // 배지: IP 제휴는 채널이 아니라 "IP 제휴(전 채널)", 신제품은 "신제품"
 function promoBadge(p) {
-  if (promoKindOf(p) === 'ip') return { label: 'IP 제휴 · 전 채널', color: PROMO_COLORS['신제품'] };
+  if (promoKindOf(p) === 'ip') return { label: p.orderType ? `IP 제휴 · ${p.orderType}` : 'IP 제휴 · 전 채널', color: PROMO_COLORS['신제품'] };
   return { label: p.channel, color: PROMO_COLORS[p.channel] || '#64748b' };
 }
 function promoSummary(p) {
   if (p.type === 'holiday') return '공휴일·명절';
-  if (promoKindOf(p) === 'ip') return `IP 제휴 · 내점·포장·배달 전 채널${p.target && p.target !== '전체' ? ` · 대상 ${p.target}` : ''}${(p.ipCodes || []).length ? ` · 코드 ${p.ipCodes.join(', ')}` : ''}`;
+  if (promoKindOf(p) === 'ip') return `IP 제휴 · ${p.orderType || '내점·포장·배달 전 채널'}${p.target && p.target !== '전체' ? ` · 대상 ${p.target}` : ''}${(p.ipCodes || []).length ? ` · 코드 ${p.ipCodes.join(', ')}` : ''}`;
   if (p.type === 'launch') return `신제품 · 주요 계육: ${(p.items || []).join(', ') || '-'}${p.keywords ? ` · 상품명 키워드: ${p.keywords}` : ''}`;
   return (p.coupons || []).map(c => `${c.kind || '쿠폰'} ${fmtNum(c.total)}원${c.days && c.days !== '매일' ? `(${c.days})` : ''}`).join(' · ');
 }
@@ -6513,7 +6556,7 @@ async function submitPromoForm() {
   if (p.type !== 'launch' && !p.end) { alert('종료일을 입력해주세요.'); return; }
   if (p.end && p.end < p.start) { alert('종료일이 시작일보다 빠릅니다.'); return; }
   if (p.type === 'launch') { p.coupons = []; if (!p.items.length) { alert('신제품의 주요 계육을 하나 이상 선택해주세요.'); return; } }
-  if (p.type === 'promo' && p.kind === 'ip') { p.coupons = []; p.orderType = undefined; p.minOrder = null; p.expectedLift = null; } // 전 채널 상품: 배달앱 입력 없음
+  if (p.type === 'promo' && p.kind === 'ip') { const o0 = promos.find(x => x.id === p.id); p.coupons = []; p.orderType = o0 && o0.kind === 'ip' ? o0.orderType : undefined; if (o0 && o0.partCodes) { p.partCodes = o0.partCodes; p.salePrice = o0.salePrice; p.discount = o0.discount; p.hqShare = o0.hqShare; p.storeShare = o0.storeShare; } p.minOrder = null; p.expectedLift = null; } // 전 채널 상품: 배달앱 입력 없음
   if (p.type === 'promo' && p.kind === 'ip' && !p.ipCodes.length && !confirm('IP 상품코드가 비어 있습니다. 코드를 넣어야 IP 판매를 집계할 수 있습니다. 그래도 저장할까요?')) return;
   const old = promos.find(x => x.id === p.id); if (old && old.measured) p.measured = old.measured;
   promos = promos.filter(x => x.id !== p.id).concat(p);
